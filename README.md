@@ -6,7 +6,7 @@
 
 Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · 通用 OpenWrt + PassWall 2 · 可选 SD 卡随身空间
 
-[![Version](https://img.shields.io/badge/source-v3.1.1-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases)
+[![Version](https://img.shields.io/badge/version-v3.1.1-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.1.1)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20OpenWrt-5b6cf9?style=flat-square)](#支持机型与客户端矩阵)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-ship-baba/F50-multilink/ci.yml?style=flat-square&label=CI)](https://github.com/leo-ship-baba/F50-multilink/actions)
@@ -19,7 +19,7 @@ Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · �
 
 ![F50 Multilink 多端界面预览](docs/screenshots/preview-multi-device.png)
 
-> **版本提醒**　v3.1.1 源码修复了切换设备时可能误写配置的问题。v3.1.0 安装包不含此修复。使用旧版时，请等分流操作结束后再切换设备，并手动清空密码框。
+> **版本提醒**　`v3.1.1` 已发布（含多设备切换写入隔离、会话密码保护与 UCI 提交流程加固），建议直接从 [Releases](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.1.1) 下载最新版；早期 `v3.1.0` 安装包不含此修复。
 
 ## 为什么做 F50 Multilink？
 
