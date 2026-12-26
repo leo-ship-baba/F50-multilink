@@ -1,4 +1,4 @@
-// F50 Multilink v3.1.0 comprehensive offline regression suite.
+// F50 Multilink v3.1.1 comprehensive offline regression suite.
 // Covers: 26 device viewports, safe-area & IME, ZTE F50 / Generic OpenWrt / No-PassWall2 modes,
 // multi-subscription isolation & rollback, hotspot anti-lockout guard, and clean preview screenshots.
 'use strict';
@@ -7,18 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
-function loadPlaywright() {
-  for (const p of [
-    path.resolve(__dirname, '..', 'work', 'tools', 'node_modules', 'playwright-core'),
-    'playwright-core',
-    'playwright',
-  ]) {
-    try { return require(p); } catch {}
-  }
-  throw new Error('playwright-core not found');
-}
-
-const { chromium } = loadPlaywright();
+const { chromium } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
 const htmlFile = path.resolve(root, 'dist-v3.1', 'F50-Multilink.html');
 assert.ok(fs.existsSync(htmlFile), 'Build first: python -B build.py');
@@ -259,7 +248,12 @@ async function runMultiModelAndIsolationSuite(browser) {
     await p.route(/^https?:/, r => { errors.push(`unexpected net ${r.url()}`); return r.abort(); });
     await p.addInitScript(initialDb => {
       window.__f50Started = true;
+      localStorage.setItem('f50_remember', '1');
+      localStorage.setItem('f50_pwd', 'old-test-secret');
+      localStorage.setItem('f50_recent_devices', JSON.stringify([{host:'192.168.2.1', user:'root', name:'B'}]));
       window.db = initialDb;
+      window.writeHosts = [];
+      window.loginCount = 0;
       window.uciCalls = [];
       window.failUciAdd = false;
       window.F50Android = {
@@ -271,6 +265,7 @@ async function runMultiModelAndIsolationSuite(browser) {
           if (req.url.includes('node_status')) return reply(200, { global_status: true });
           if (req.url.endsWith('/ubus')) {
             const [, obj, fn, args] = JSON.parse(req.body).params;
+            if (obj === 'session' && fn === 'login') window.loginCount++;
             if (obj === 'session' && fn === 'login') return reply(200, { result: [0, { ubus_rpc_session: '0123456789abcdef0123456789abcdef' }] });
             if (obj === 'system' && fn === 'board') return reply(200, { result: [0, { model: 'GL.iNet GL-MT3000', kernel: '6.6.30', release: { description: 'OpenWrt 24.10' } }] });
             if (obj === 'system' && fn === 'info') return reply(200, { result: [0, { uptime: 86400, memory: { total: 536870912, available: 268435456 } }] });
@@ -280,12 +275,21 @@ async function runMultiModelAndIsolationSuite(browser) {
             if (obj.startsWith('mu300')) return reply(200, { error: { code: -32000, message: 'Object not found' } });
             if (obj === 'uci') {
               uciCalls.push(fn);
+              if (fn !== 'get' && fn !== 'changes') writeHosts.push(new URL(req.url).host);
+              if (fn === 'apply' && window.applyError === 'reject') return reply(200, { result: [1] });
+              if (fn === 'apply' && window.applyError === 'lost') return window.__f50NativeResolve(id, 0, '', 'timeout');
+              if (fn === 'revert' && args.config !== 'passwall2') throw Error('Unscoped revert');
               if (fn === 'get') return reply(200, { result: [0, { values: db }] });
-              if (fn === 'changes') return reply(200, { result: [0, { changes: {} }] });
+              if (fn === 'changes') return reply(200, { result: [0, { changes: window.pendingChanges || {} }] });
               if (fn === 'revert' || fn === 'apply' || fn === 'commit') return reply(200, { result: [0, {}] });
               if (fn === 'add') {
                 if (window.failUciAdd || db[args.name]) return reply(200, { result: [1] });
                 db[args.name] = { '.type': args.type, ...args.values };
+                if (window.holdFirstAdd) {
+                  window.holdFirstAdd = false;
+                  window.releaseAdd = () => reply(200, { result: [0, {}] });
+                  return;
+                }
                 return reply(200, { result: [0, {}] });
               }
               if (fn === 'set') { Object.assign(db[args.section], args.values); return reply(200, { result: [0, {}] }); }
@@ -299,7 +303,22 @@ async function runMultiModelAndIsolationSuite(browser) {
 
     await p.goto(fileUrl);
     await p.evaluate(() => window.__f50Start('192.168.1.1'));
-    await p.fill('#loginForm input[type=password]', 'testpass');
+    const password = p.locator('#loginForm input[type=password]');
+    assert.deepEqual(await p.evaluate(() => [loginCount, localStorage.getItem('f50_remember'),
+      localStorage.getItem('f50_pwd')]), [0, null, null]);
+    assert.equal(await password.inputValue(), '');
+    await password.fill('must-clear');
+    await p.click('[data-fillhost]');
+    assert.equal(await password.inputValue(), '');
+    await password.fill('must-clear');
+    await p.fill('#loginForm input[name=host]', '192.168.1.1');
+    assert.equal(await password.inputValue(), '');
+    await password.fill('testpass');
+    assert.deepEqual(await p.evaluate(() => ['127.0.0.1', '10.2.3.4:8080', '172.16.0.1', '172.31.0.1',
+      '172.32.0.1', '127.0.0.2', 'foo.lan', 'test.local', 'localhost', '10.0.0.256', '010.0.0.1',
+      '10.0.0.1:0', '10.0.0.1:65536', 'https://10.0.0.1', 'user@10.0.0.1'].map(host => {
+      try { F50API.normalizeHost(host); return true; } catch { return false; }
+    })), [true, true, true, true, ...Array(11).fill(false)]);
     await p.click('#loginForm button[type=submit]');
     await p.waitForSelector('dialog', { state: 'hidden' });
     await p.waitForSelector('#scopeBar');
@@ -313,7 +332,8 @@ async function runMultiModelAndIsolationSuite(browser) {
     // Verify recentDevices stored ONLY host/user/name and ZERO password
     const savedRaw = await p.evaluate(() => localStorage.getItem('f50_recent_devices') || '');
     assert.ok(savedRaw.includes('192.168.1.1') && savedRaw.includes('GL-MT3000'), `Unexpected recent_devices: ${savedRaw}`);
-    assert.ok(!savedRaw.includes('testpass'), 'Password must NEVER be persisted in localStorage');
+    assert.ok(!savedRaw.includes('testpass'));
+    assert.equal(await p.evaluate(() => JSON.stringify(localStorage).includes('testpass')), false);
 
     // Verify open-source default policy template & multi-subscription isolation + rollback
     const goto = id => p.click(`nav button[data-page=${id}]`);
@@ -342,9 +362,22 @@ async function runMultiModelAndIsolationSuite(browser) {
     // Apply policies independently for SubAlpha (sing-box) and SubBeta (Xray)
     for (const group of ['SubAlpha', 'SubBeta']) {
       await pick(group);
+      const first = group === 'SubAlpha';
+      if (first) await p.evaluate(() => { window.holdFirstAdd = true; });
       await p.locator('[data-policy="0"]').selectOption({ index: 2 });
       await p.click('[data-do=applyGroups]');
       await p.click('#applyNow');
+      if (first) {
+        await p.waitForFunction(() => !!window.releaseAdd);
+        assert.equal(await p.isDisabled('#connBtn'), true);
+        assert.equal(await p.evaluate(async () => {
+          document.querySelector('#connBtn').click();
+          if (document.querySelector('dialog').open) return false;
+          try { await F50API.connect('192.168.2.1', 'root', 'mockB'); return false; }
+          catch { return F50API.state.host === '192.168.1.1' && loginCount === 1; }
+          finally { releaseAdd(); }
+        }), true);
+      }
       await p.waitForFunction(() => document.querySelector('#draftState')?.textContent.includes('一致'));
       const ok = await p.evaluate(g => {
         const main = Object.values(db).find(s => s['.type'] === 'global');
@@ -354,6 +387,37 @@ async function runMultiModelAndIsolationSuite(browser) {
       }, group);
       assert.equal(ok, true, `Policy isolation check failed for ${group}`);
     }
+
+    await p.waitForFunction(() => !document.querySelector('#connBtn').disabled);
+    assert.deepEqual(await p.evaluate(() => [...new Set(writeHosts)]), ['192.168.1.1']);
+    await p.evaluate(async () => {
+      const pw = Routing.scope(await F50API.fetchPasswall(), 'subB');
+      const values = Object.fromEntries(pw.policy.groups.map(g => [g.name, g.first === 'node' ? pw.nodes[0].id : g.first]));
+      const plan = Routing.compile(pw, values);
+      const expectFailure = async (fn, message) => {
+        uciCalls.length = 0;
+        try { await fn(); } catch (e) {
+          if (e.message.includes(message)) return;
+          throw e;
+        }
+        throw Error('Expected failure: ' + message);
+      };
+      window.pendingChanges = { network: [['set', 'lan']] };
+      await expectFailure(() => F50API.applyPasswallMode(pw, 'direct'), '待提交');
+      if (uciCalls.join() !== 'changes') throw Error('Changed an already dirty config');
+      window.pendingChanges = null;
+      window.applyError = 'reject';
+      await expectFailure(() => F50API.installPolicy(pw, plan), '撤回');
+      if (uciCalls.slice(-2).join() !== 'apply,revert') throw Error('Missing revert on apply rejection');
+      window.applyError = 'lost';
+      await expectFailure(() => F50API.installPolicy(pw, plan), '结果未知');
+      if (uciCalls.at(-1) !== 'apply') throw Error('Blind retry/revert after lost acknowledgement');
+      window.applyError = null;
+      await F50API.connect('192.168.2.1', 'root', 'mockB');
+      await expectFailure(() => F50API.installPolicy(pw, plan), '设备已切换');
+      if (uciCalls.length) throw Error('Stale device plan reached new device');
+    });
+    console.log('[Login migration, device isolation, UCI failure handling, LAN targets] PASS');
 
     // Verify network change hook works without error
     await p.evaluate(() => window.__f50NetworkChanged('192.168.77.1'));
@@ -453,7 +517,7 @@ async function runMultiModelAndIsolationSuite(browser) {
   try {
     await runViewportSuite(browser);
     await runMultiModelAndIsolationSuite(browser);
-    console.log('ALL v3.1.0 REGRESSION SUITES PASSED');
+    console.log('ALL v3.1.1 REGRESSION SUITES PASSED');
   } finally {
     await browser.close();
   }

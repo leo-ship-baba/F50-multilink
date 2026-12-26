@@ -4,15 +4,17 @@
 
 ## 开发与本地验证
 
+在仓库根目录用 Node.js 20+ 执行 `npm ci --ignore-scripts`，安装锁定版本的二维码库和 Playwright。Windows 测试使用本机 Edge，其他平台先执行 `npx playwright-core install chromium`。
+
 1. **构建单文件前端**（默认使用开源通用分流模板 `src/policies.js`）：
    ```bash
    python3 -B build.py
    ```
    > 如需在本地测试个人私有 Clash 规则，请放入被 `.gitignore` 忽略的 `src/policies.local.js`，然后运行 `python3 -B build.py --local-policies`。**切勿**将个人订阅、节点密钥或机场域名提交至公共仓库。
 
-2. **运行离线多机型回归测试**（需 Node.js 18+ 与 `playwright-core`）：
+2. **运行离线多机型回归测试**（需 Node.js 20+ 与 `playwright-core`）：
    ```bash
-   node tests/regression.cjs
+   npm test
    ```
 
 3. **构建与测试可选的「随身空间」后端**（需 Go 1.26+）：

@@ -6,7 +6,7 @@
 
 Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · 通用 OpenWrt + PassWall 2 · 可选 SD 卡随身空间
 
-[![Version](https://img.shields.io/badge/version-v3.1.0-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases)
+[![Version](https://img.shields.io/badge/source-v3.1.1-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20OpenWrt-5b6cf9?style=flat-square)](#支持机型与客户端矩阵)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-ship-baba/F50-multilink/ci.yml?style=flat-square&label=CI)](https://github.com/leo-ship-baba/F50-multilink/actions)
@@ -19,13 +19,15 @@ Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · �
 
 ![F50 Multilink 多端界面预览](docs/screenshots/preview-multi-device.png)
 
+> **版本提醒**　v3.1.1 源码修复了切换设备时可能误写配置的问题。v3.1.0 安装包不含此修复。使用旧版时，请等分流操作结束后再切换设备，并手动清空密码框。
+
 ## 为什么做 F50 Multilink？
 
 OpenWrt 与 PassWall 2 功能强大，但手机端打开 LuCI 后台操作繁琐、配置门槛高、小内存 5G 随身 Wi-Fi 在后台长开网页还容易发热卡顿。
 
 **F50 Multilink** 把复杂的路由器后台浓缩成直观的现代双端应用（界面理念借鉴自 `zashboard`、`metacubexd`、`UFI-TOOLS`、`mu300-linux` 等高星开源项目）：
 
-- **一秒开关代理与选节点**：直连路由器真实 `ubus` + PassWall 2 接口，**无需电脑运行 Clash**，内置开源通用 7 组 Clash 风格分流策略，多订阅独立隔离、改错自动回滚。
+- **一秒开关代理与选节点**：直连路由器真实 `ubus` + PassWall 2 接口，**无需电脑运行 Clash**，内置开源通用 7 组 Clash 风格分流策略，多订阅独立隔离，写入时锁定当前设备。
 - **自动绕过本机代理与蜂窝网**：Windows 采用常驻 `HttpClient`（`UseProxy=false`），Android 采用原生多网绑定（Wi-Fi + USB-C 网卡直连、`Proxy.NO_PROXY`），**电脑开着代理或手机开着 5G 流量也能毫秒直连路由器**。
 - **极致轻量与后台零功耗**：Android 安装包仅 **~78 KB**，支持省电 (5s) / 实时 (2s) / 暂停三档轮询，窗口最小化、切后台或锁屏即刻停发所有请求；300+ 节点分块渲染 + 4 并发限流测速，不拖垮小内存 CPE。
 - **多机型开箱即用**：完整支持 **中兴 F50 / U30 Air（OpenWrt mu300）** 的 5G 信号、锁频、温控与流量统计，同时通过 `system.board` 自动识别并优雅兼容**任意标准 OpenWrt 路由器**（无 `mu300` 或未装 PassWall 2 均平稳降级，无报错红条）。
@@ -79,8 +81,8 @@ OpenWrt 与 PassWall 2 功能强大，但手机端打开 LuCI 后台操作繁琐
 ## 🔒 安全与隐私设计
 
 - **零个人配置残留**：开源仓库不包含任何硬编码密码、私钥、签名密码、私有订阅、机场域名、IMEI 或设备证书指纹。
-- **严格局域网白名单**：Windows 与 Android 原生网络桥接层强制只放行 RFC1918 私有局域网 IPv4 及 `127.0.0.1` 的 `http://` 目标，杜绝向公网泄露路由器凭据，且单次响应限制 ≤ 8 MiB。
-- **UCI 安全事务**：写入分流策略前先检查是否存在未提交变更，若中途写入失败自动执行 `uci revert` 回滚，不覆盖用户原有主配置。
+- **登录与地址限制**　应用只在当前会话内使用管理密码。每次启动或切换设备都需要重新输入。原生桥接仅允许 HTTP 访问 RFC1918 私网 IPv4 或 `127.0.0.1`，禁用自动重定向，按流读取并限制单次响应为 8 MiB。HTTP 明文传输，请仅在可信网络中使用。
+- **分流写入保护**　修改 PassWall 2 前检查待提交变更，写入期间禁止切换设备。写入或校验失败、设备明确拒绝提交时，客户端尝试撤回当前会话中 PassWall 2 的待提交改动。提交时若连接中断，请先回读配置确认结果。
 - **随身空间防误写系统盘**：`f50vault` 校验目标必须为内核直接挂载的独立可写 SD 卡块设备（`mmcblk`），写入前预留 256 MiB 余量；WebDAV 禁用递归删除与备份目录访问；配置备份使用独立密码 PBKDF2-SHA256（600,000 次）+ AES-256-GCM 加密。
 
 ---
@@ -88,6 +90,9 @@ OpenWrt 与 PassWall 2 功能强大，但手机端打开 LuCI 后台操作繁琐
 ## 🛠️ 本地构建与测试
 
 ```powershell
+# 在仓库根目录安装锁定的构建和测试依赖（Node.js 20+，Windows 需已安装 Edge）
+npm ci --ignore-scripts
+
 # 1. 构建单文件开源前端（默认使用通用模板 src/policies.js）
 $env:PYTHONUTF8 = '1'
 python -B build.py
@@ -103,7 +108,7 @@ python -B pack.py
 python -B pack_apk.py
 
 # 4. 运行 26 视口 + 多型号路由 + 回滚保护全量离线回归测试
-node tests/regression.cjs
+npm test
 
 # 5. （可选）编译 ARM64 随身空间存储服务与 Windows 解密工具（需 Go 1.26+）
 python -B build_storage.py
@@ -132,7 +137,7 @@ F50-multilink/
 │   ├── AI_SETUP_PROMPT.md      # AI 主导配置与新机型适配 Prompt
 │   └── screenshots/            # 脱敏示例数据预览图
 ├── build.py / pack.py / pack_apk.py / build_storage.py
-├── CHANGELOG.md                # v1.0 → v3.1.0 完整版本迭代记录
+├── CHANGELOG.md                # v1.0 → v3.1.1 完整版本迭代记录
 └── LICENSE                     # MIT License
 ```
 

@@ -1,41 +1,12 @@
 'use strict';
 /**
- * F50-multilink 3.1.0 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
+ * F50-multilink 3.1.1 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
  * Supports:
  *  - ZTE F50 / MU300 / U30 Air / V50 (OpenWrt + mu300 plugins): full 5G telemetry, traffic, lock, hotspot guard, vault
  *  - Generic OpenWrt + PassWall 2 routers: automatic graceful degradation via standard ubus APIs
  *  - Zero-subprocess native bridge (Windows HttpClient / Android HttpURLConnection) with auto proxy bypass
  */
-const F50API = (() => {
-  const PLMN_MAP = {
-    '46000': '中国移动', '46002': '中国移动', '46004': '中国移动', '46007': '中国移动', '46008': '中国移动',
-    '46001': '中国联通', '46006': '中国联通', '46009': '中国联通',
-    '46003': '中国电信', '46005': '中国电信', '46011': '中国电信',
-    '46015': '中国广电'
-  };
-  const ACT_MAP = {
-    0: '2G', 2: '3G', 7: '4G LTE', 10: '5G NSA', 11: '5G SA', 12: '5G SA', 13: '5G NSA'
-  };
-  const SHUNT_META = {
-    CN: { label: '国内流量直连', desc: 'geosite:cn / geoip:cn 国内站点与 IP' },
-    DirectFront: { label: '直连前置', desc: '优先直连的特定域名' },
-    ProxyFront: { label: '代理前置', desc: '优先走代理的静态资源域名' },
-    DirectGame: { label: '游戏下载直连', desc: 'Steam 国内 CDN 与国服游戏域名/IP' },
-    ProxyGame: { label: '游戏商店代理', desc: 'Steam 商店/社区/创意工坊等' },
-    OverseasAI: { label: '海外 AI 专用', desc: 'ChatGPT / Claude / Gemini / Perplexity / Cursor 等' },
-    Iran: { label: 'Iran 规则', desc: '内置区域分流规则' },
-    Russia: { label: 'Russia 规则', desc: '内置区域分流规则' },
-    Russia_Block: { label: 'Russia Block', desc: '内置区域分流规则' }
-  };
-  const AI_DOMAINS = [
-    'domain:openai.com', 'domain:chatgpt.com', 'domain:oaistatic.com', 'domain:oaiusercontent.com',
-    'domain:anthropic.com', 'domain:claude.ai', 'domain:claude.com',
-    'domain:gemini.google.com', 'domain:aistudio.google.com', 'domain:generativelanguage.googleapis.com',
-    'domain:deepmind.com', 'domain:perplexity.ai', 'domain:grok.com', 'domain:x.ai',
-    'domain:copilot.microsoft.com', 'domain:cursor.sh', 'domain:cursor.com'
-  ].join('\n');
-  const INFO_NODE_RE = /剩余流量|到期|过期|重置|官网|套餐|网址|订阅|流量|失联|联系|维护|通知/;
-
+const F50Transport = (() => {
   const pending = new Map();
   let reqSeq = 1;
 
@@ -95,6 +66,7 @@ const F50API = (() => {
       headers: opts.headers || {},
       body: opts.method === 'POST' ? (opts.body || '') : undefined,
       credentials: 'include',
+      redirect: 'error',
       signal: ctrl.signal
     }).then(async r => {
       clearTimeout(timer);
@@ -108,10 +80,49 @@ const F50API = (() => {
   // Expose proxy helper so Windows Phone Preview iframe shares the host's native HTTP bridge
   window.__f50ProxyRequest = nativeRequest;
 
+  return { nativeRequest, getHostBridge };
+})();
+
+// Each login owns its credentials, refresh promise and RPC state. Only the
+// transport (including its monotonically increasing request IDs) is shared.
+function createDeviceSession() {
+  const { nativeRequest, getHostBridge } = F50Transport;
+  const owner = Symbol('device');
+  let password = '';
+  let writing = false;
+  let retired = false;
+  const PLMN_MAP = {
+    '46000': '中国移动', '46002': '中国移动', '46004': '中国移动', '46007': '中国移动', '46008': '中国移动',
+    '46001': '中国联通', '46006': '中国联通', '46009': '中国联通',
+    '46003': '中国电信', '46005': '中国电信', '46011': '中国电信',
+    '46015': '中国广电'
+  };
+  const ACT_MAP = {
+    0: '2G', 2: '3G', 7: '4G LTE', 10: '5G NSA', 11: '5G SA', 12: '5G SA', 13: '5G NSA'
+  };
+  const SHUNT_META = {
+    CN: { label: '国内流量直连', desc: 'geosite:cn / geoip:cn 国内站点与 IP' },
+    DirectFront: { label: '直连前置', desc: '优先直连的特定域名' },
+    ProxyFront: { label: '代理前置', desc: '优先走代理的静态资源域名' },
+    DirectGame: { label: '游戏下载直连', desc: 'Steam 国内 CDN 与国服游戏域名/IP' },
+    ProxyGame: { label: '游戏商店代理', desc: 'Steam 商店/社区/创意工坊等' },
+    OverseasAI: { label: '海外 AI 专用', desc: 'ChatGPT / Claude / Gemini / Perplexity / Cursor 等' },
+    Iran: { label: 'Iran 规则', desc: '内置区域分流规则' },
+    Russia: { label: 'Russia 规则', desc: '内置区域分流规则' },
+    Russia_Block: { label: 'Russia Block', desc: '内置区域分流规则' }
+  };
+  const AI_DOMAINS = [
+    'domain:openai.com', 'domain:chatgpt.com', 'domain:oaistatic.com', 'domain:oaiusercontent.com',
+    'domain:anthropic.com', 'domain:claude.ai', 'domain:claude.com',
+    'domain:gemini.google.com', 'domain:aistudio.google.com', 'domain:generativelanguage.googleapis.com',
+    'domain:deepmind.com', 'domain:perplexity.ai', 'domain:grok.com', 'domain:x.ai',
+    'domain:copilot.microsoft.com', 'domain:cursor.sh', 'domain:cursor.com'
+  ].join('\n');
+  const INFO_NODE_RE = /剩余流量|到期|过期|重置|官网|套餐|网址|订阅|流量|失联|联系|维护|通知/;
+
   const state = {
     host: '192.168.77.1',
     user: 'root',
-    password: '',
     sid: '',
     luciOk: false,
     connected: false,
@@ -128,13 +139,21 @@ const F50API = (() => {
   };
 
   function normalizeHost(raw) {
-    let h = String(raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    if (!h) h = '192.168.77.1';
-    return h;
+    const h = String(raw || '').trim().replace(/^http:\/\//i, '').replace(/\/$/, '');
+    const match = /^((?:\d{1,3}\.){3}\d{1,3})(?::([1-9]\d{0,4}))?$/.exec(h);
+    if (match && (!match[2] || Number(match[2]) <= 65535)) {
+      const parts = match[1].split('.').map(Number);
+      const [a, b] = parts;
+      if (parts.join('.') === match[1] && parts.every(v => v <= 255) &&
+          (a === 10 || (a === 172 && b >= 16 && b <= 31) ||
+           (a === 192 && b === 168) || match[1] === '127.0.0.1')) return h;
+    }
+    throw Error('请输入私网 IPv4 或 127.0.0.1，可附端口，仅支持 HTTP');
   }
 
   function baseUrl() {
-    return 'http://' + normalizeHost(state.host);
+    if (retired) throw Error('设备已切换');
+    return 'http://' + state.host;
   }
 
   function encodeForm(obj) {
@@ -187,20 +206,14 @@ const F50API = (() => {
     return res.status >= 200 && res.status < 400;
   }
 
-  async function connect(host, user, password) {
-    state.connected = false;
-    state.sid = '';
-    state.luciOk = false;
-    state.board = null;
-    state.wanDev = '';
-    state.caps = { mu300: null, passwall2: null };
+  async function login(host, user, input) {
     state.host = normalizeHost(host);
     state.user = String(user || 'root').trim() || 'root';
-    state.password = String(password || '');
-    const sid = await loginUbus(state.user, state.password);
+    password = String(input || '');
+    const sid = await loginUbus(state.user, password);
     state.sid = sid;
     try {
-      state.luciOk = await loginLuci(state.user, state.password);
+      state.luciOk = await loginLuci(state.user, password);
     } catch (_) {
       state.luciOk = false;
     }
@@ -217,9 +230,13 @@ const F50API = (() => {
 
   let reloginPromise = null;
   async function ensureSession() {
-    if (!state.password && !state.sid) throw new Error('请先登录设备');
+    if (!password && !state.sid) throw new Error('请先登录设备');
     if (reloginPromise) return reloginPromise;
-    reloginPromise = connect(state.host, state.user, state.password).finally(() => { reloginPromise = null; });
+    if (writing) throw Error('写入期间会话失效，请重新登录并核对配置');
+    reloginPromise = loginUbus(state.user, password).then(sid => {
+      state.sid = sid;
+      state.luciOk = false;
+    }).finally(() => { reloginPromise = null; });
     return reloginPromise;
   }
 
@@ -240,35 +257,35 @@ const F50API = (() => {
     if (res.status !== 200) throw new Error('设备响应异常 (' + res.status + ')');
     const data = JSON.parse(res.body);
     if (data.error) {
-      if ((data.error.code === -32002 || /Access denied/i.test(data.error.message || '')) && retry && state.password) {
+      if ((data.error.code === -32002 || /Access denied/i.test(data.error.message || '')) && retry && password) {
         await ensureSession();
         return ubus(obj, method, params, false);
       }
-      throw new Error(data.error.message || 'ubus 错误 ' + data.error.code);
+      throw Object.assign(new Error(data.error.message || 'ubus 错误 ' + data.error.code), { rpcRejected: true });
     }
     const r = data.result;
-    if (!Array.isArray(r)) throw new Error('无效 ubus 返回');
+    if (!Array.isArray(r) || !Number.isInteger(r[0])) throw new Error('无效 ubus 返回');
     if (r[0] !== 0) {
-      if (r[0] === 6 && retry && state.password) {
+      if (r[0] === 6 && retry && password) {
         await ensureSession();
         return ubus(obj, method, params, false);
       }
-      throw new Error('操作返回状态码 ' + r[0]);
+      throw Object.assign(new Error('操作返回状态码 ' + r[0]), { rpcRejected: true });
     }
     return r[1];
   }
 
   async function luciGet(path, timeout = 12000, retry = true) {
-    if (!state.luciOk && state.password) {
-      try { state.luciOk = await loginLuci(state.user, state.password); } catch (_) {}
+    if (!state.luciOk && password) {
+      try { state.luciOk = await loginLuci(state.user, password); } catch (_) {}
     }
     const res = await nativeRequest({
       method: 'GET',
       url: baseUrl() + path,
       timeout
     });
-    if ((res.status === 403 || (res.status === 200 && res.body.includes('luci_username'))) && retry && state.password) {
-      state.luciOk = await loginLuci(state.user, state.password);
+    if ((res.status === 403 || (res.status === 200 && res.body.includes('luci_username'))) && retry && password) {
+      state.luciOk = await loginLuci(state.user, password);
       return luciGet(path, timeout, false);
     }
     if (res.status !== 200) throw new Error('LuCI HTTP ' + res.status);
@@ -362,7 +379,7 @@ const F50API = (() => {
     });
 
     return {
-      pwInstalled: true,
+      owner, pwInstalled: true,
       globalSec, forward, routes,
       enabled,
       running: !!(statusObj && statusObj.global_status),
@@ -599,7 +616,7 @@ const F50API = (() => {
     });
     if (res.status !== 200) throw Error('热点保护服务不可用');
     const r = JSON.parse(res.body);
-    if (r?.error === 'auth' && retry && state.password) {
+    if (r?.error === 'auth' && retry && password) {
       await ensureSession();
       return hotspot(op, false);
     }
@@ -628,18 +645,48 @@ const F50API = (() => {
     return ubus('system', 'reboot', {});
   }
 
-  async function uciApplyPasswall() {
-    await ubus('uci', 'apply', { rollback: false });
+  // Do not retry a transaction with another SID: UCI staging is session scoped.
+  function transaction(stage, apply = () => true) {
+    return async (pw, ...args) => {
+      if (writing || !state.connected || pw?.owner !== owner)
+        throw Error('设备已切换或正在写入，请稍后刷新');
+      writing = true;
+      const config = 'passwall2';
+      let dirty = false, submitting = false;
+      const call = (method, params) => ubus('uci', method, params, false);
+      const edit = (method, params) => {
+        dirty = true;
+        return call(method, { ...params, config });
+      };
+      try {
+        if (reloginPromise) await reloginPromise;
+        const changes = (await call('changes', {}))?.changes;
+        if (!changes || typeof changes !== 'object' ||
+            Object.values(changes).some(v => !v || Object.keys(v).length))
+          throw Error('无法确认路由器无待提交设置，请先在管理页处理');
+        await stage(edit, pw, ...args);
+        submitting = true;
+        if (apply(pw)) await call('apply', { rollback: false });
+        else await call('commit', { config });
+      } catch (err) {
+        if (!dirty) throw err;
+        if (submitting && !err.rpcRejected)
+          throw Error('提交结果未知，请先回读路由器配置，勿重复提交');
+        try { await call('revert', { config }); }
+        catch (_) { throw Error('未能撤回待提交设置，请检查路由器'); }
+        if (submitting) throw Error('提交失败，已请求撤回待提交设置，请核对实际配置');
+        throw err;
+      } finally {
+        writing = false;
+      }
+    };
   }
 
   // Install isolated sections only on explicit confirmation. Leave existing shunts intact.
-  async function installPolicy(pw, plan) {
+  const installPolicy = transaction(async (edit, pw, plan) => {
     if (!pw.globalSec || !pw.policy || plan.name !== pw.policy.key) throw Error('请重新读取订阅');
     const config = 'passwall2';
-    const current = (await ubus('uci', 'get', { config })).values;
-    const changes = (await ubus('uci', 'changes', {}))?.changes || {};
-    if (Object.values(changes).some(v => Object.keys(v).length))
-      throw Error('路由器有待提交的设置，请先在管理页处理');
+    const current = (await ubus('uci', 'get', { config }, false)).values;
     if (!current[pw.sub.id] || current[pw.sub.id].remark !== pw.sub.remark ||
         current[pw.globalSec]?.node !== pw.rawNode) throw Error('订阅或出口已变化，请刷新');
     const jobs = [...plan.sections.map(x => ({ ...x, type: 'shunt_rules' })),
@@ -659,50 +706,39 @@ const F50API = (() => {
           (!pw.nodeMap.has(id) || current[id]?.group !== pw.sub.remark || current[id]?.remarks !== pw.nodeMap.get(id).name))
         throw Error('节点已变化，请刷新后重选');
     }
-    try {
-      for (const { type, name, values } of jobs) {
-        const old = current[name];
-        if (!old) await ubus('uci', 'add', { config, type, name, values });
-        else if (Object.keys(values).some(k => values[k] !== old[k]))
-          await ubus('uci', 'set', { config, section: name, values });
-      }
-      await ubus('uci', 'set', { config, section: pw.globalSec, values: { enabled: '1', node: plan.name } });
-      const staged = (await ubus('uci', 'get', { config })).values;
-      if (staged[pw.globalSec]?.node !== plan.name || jobs.some(j =>
-        Object.entries(j.values).some(([k, v]) => staged[j.name]?.[k] !== v)))
-        throw Error('写入校验未通过');
-    } catch (err) {
-      try { await ubus('uci', 'revert', { config }); }
-      catch (_) { throw Error('未能撤回待提交设置，请检查路由器'); }
-      throw err;
+    for (const { type, name, values } of jobs) {
+      const old = current[name];
+      if (!old) await edit('add', { type, name, values });
+      else if (Object.keys(values).some(k => values[k] !== old[k]))
+        await edit('set', { section: name, values });
     }
-    await uciApplyPasswall();
-  }
+    await edit('set', { section: pw.globalSec, values: { enabled: '1', node: plan.name } });
+    const staged = (await ubus('uci', 'get', { config }, false)).values;
+    if (staged[pw.globalSec]?.node !== plan.name || jobs.some(j =>
+      Object.entries(j.values).some(([k, v]) => staged[j.name]?.[k] !== v)))
+      throw Error('写入校验未通过');
+  });
 
-  async function applyPasswallMode(pw, nextMode, nodeId) {
+  const applyPasswallMode = transaction(async (edit, pw, nextMode, nodeId) => {
     if (!pw || !pw.globalSec) throw new Error('未读到 PassWall 2 全局配置');
     const chosenId = nodeId || pw.activeNodeId;
     const chosenNode = pw.nodeMap.get(chosenId);
 
     if (nextMode === 'direct') {
-      await ubus('uci', 'set', {
-        config: 'passwall2',
+      await edit('set', {
         section: pw.globalSec,
         values: { enabled: '0' }
       });
-      await uciApplyPasswall();
       return;
     }
 
     if (!chosenNode) throw new Error('请先选择本订阅的代理节点');
 
     if (nextMode === 'all') {
-      await ubus('uci', 'set', {
-        config: 'passwall2',
+      await edit('set', {
         section: pw.globalSec,
         values: { enabled: '1', node: chosenNode.id }
       });
-      await uciApplyPasswall();
       return;
     }
 
@@ -720,58 +756,47 @@ const F50API = (() => {
     if (!rn.ProxyFront) rnVals.ProxyFront = '_default';
     if (!rn.ProxyGame) rnVals.ProxyGame = '_default';
 
-    await ubus('uci', 'set', { config: 'passwall2', section: rn.id, values: rnVals });
-    await ubus('uci', 'set', { config: 'passwall2', section: pw.globalSec, values: { enabled: '1', node: rn.id } });
-    await uciApplyPasswall();
-  }
+    await edit('set', { section: rn.id, values: rnVals });
+    await edit('set', { section: pw.globalSec, values: { enabled: '1', node: rn.id } });
+  });
 
-  async function selectNode(pw, nodeId) {
+  const selectNode = transaction(async (edit, pw, nodeId) => {
     if (!pw || !pw.globalSec) throw new Error('未读到 PassWall 2 配置');
     const node = pw.nodeMap.get(nodeId);
     if (!node) throw new Error('节点不存在');
 
     if (pw.mode === 'rule' && pw.rulenode) {
-      await ubus('uci', 'set', {
-        config: 'passwall2',
+      await edit('set', {
         section: pw.rulenode.id,
         values: { default_node: node.id, type: node.engine || 'sing-box' }
       });
     } else {
-      await ubus('uci', 'set', {
-        config: 'passwall2',
+      await edit('set', {
         section: pw.globalSec,
         values: { node: node.id }
       });
     }
+  }, pw => pw.enabled);
 
-    if (pw.enabled) await uciApplyPasswall();
-    else await ubus('uci', 'commit', { config: 'passwall2' });
-  }
-
-  async function setShuntRule(pw, ruleId, targetVal) {
+  const setShuntRule = transaction(async (edit, pw, ruleId, targetVal) => {
     if (!pw || !pw.rulenode) throw new Error('未找到 PassWall 2 分流节点');
     if (!['_direct', '_blackhole', '_default', 'nil'].includes(targetVal) && !pw.nodeMap.has(targetVal))
       throw Error('此节点不属于当前订阅');
     const vals = {};
     vals[ruleId] = targetVal;
-    await ubus('uci', 'set', { config: 'passwall2', section: pw.rulenode.id, values: vals });
-    if (pw.enabled && pw.mode === 'rule') await uciApplyPasswall();
-    else await ubus('uci', 'commit', { config: 'passwall2' });
-  }
+    await edit('set', { section: pw.rulenode.id, values: vals });
+  }, pw => pw.enabled && pw.mode === 'rule');
 
-  async function addOverseasAIRule(pw) {
-    await ubus('uci', 'add', {
-      config: 'passwall2',
+  const addOverseasAIRule = transaction(async (edit, pw) => {
+    await edit('add', {
       type: 'shunt_rules',
       name: 'OverseasAI',
       values: { remarks: '海外AI', network: 'tcp,udp', group: 'CN', domain_list: AI_DOMAINS }
     });
     if (pw && pw.rulenode) {
-      await ubus('uci', 'set', { config: 'passwall2', section: pw.rulenode.id, values: { OverseasAI: '_default' } });
+      await edit('set', { section: pw.rulenode.id, values: { OverseasAI: '_default' } });
     }
-    if (pw && pw.enabled && pw.mode === 'rule') await uciApplyPasswall();
-    else await ubus('uci', 'commit', { config: 'passwall2' });
-  }
+  }, pw => pw.enabled && pw.mode === 'rule');
 
   async function tcpingNode(node) {
     if (!node || !node.address || !node.port) return null;
@@ -814,7 +839,9 @@ const F50API = (() => {
     state,
     getHostBridge,
     normalizeHost,
-    connect,
+    login,
+    retire() { retired = true; password = state.sid = ''; state.connected = false; },
+    isWriting: () => writing,
     fetchRates,
     fetchSysinfo,
     fetchCellStatus,
@@ -837,4 +864,29 @@ const F50API = (() => {
     updateSubscription,
     fetchPasswallLog
   };
+}
+
+const F50API = (() => {
+  let connecting = false;
+  const api = {};
+  let retire;
+  function activate({ login, retire: close, ...session }) {
+    retire = close;
+    Object.assign(api, session);
+  }
+  activate(createDeviceSession());
+  api.connect = async (host, user, password) => {
+    if (connecting || api.isWriting()) throw Error('正在连接或写入，请稍后切换设备');
+    connecting = true;
+    retire();
+    try {
+      const next = createDeviceSession();
+      await next.login(host, user, password);
+      activate(next);
+      return true;
+    } finally {
+      connecting = false;
+    }
+  };
+  return api;
 })();

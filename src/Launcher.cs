@@ -45,7 +45,7 @@ class F50 : Form {
             Proxy = null,
             UseCookies = true,
             CookieContainer = cookies,
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         };
         var c = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
@@ -65,11 +65,27 @@ class F50 : Form {
     }
 
     static bool IsAllowedTarget(Uri uri) {
-        if (uri == null || uri.Scheme != "http") return false;
+        if (uri == null || !uri.IsAbsoluteUri || uri.Scheme != "http" ||
+            uri.Port <= 0 || uri.UserInfo.Length != 0 || uri.HostNameType != UriHostNameType.IPv4) return false;
         IPAddress ip;
-        if (IPAddress.TryParse(uri.Host, out ip)) return IsPrivate(ip) || IPAddress.IsLoopback(ip);
-        string h = uri.Host.ToLowerInvariant();
-        return h == "localhost" || h.EndsWith(".lan") || h.EndsWith(".local");
+        if (!IPAddress.TryParse(uri.Host, out ip) || !(IsPrivate(ip) || ip.Equals(IPAddress.Loopback))) return false;
+        // Compare with the original authority before Uri normalizes numeric aliases.
+        string raw = uri.OriginalString;
+        if (!raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return false;
+        string authority = raw.Substring(7).Split('/', '?', '#')[0];
+        return authority == ip.ToString() || authority == ip.ToString() + ":" + uri.Port;
+    }
+
+    static async Task<string> ReadLimited(Stream input, CancellationToken token) {
+        byte[] chunk = new byte[16384];
+        using (var output = new MemoryStream()) {
+            int n;
+            while ((n = await input.ReadAsync(chunk, 0, chunk.Length, token).ConfigureAwait(false)) != 0) {
+                if (output.Length + n > MaxResponseBytes) throw new InvalidDataException("响应体过大");
+                output.Write(chunk, 0, n);
+            }
+            return Encoding.UTF8.GetString(output.GetBuffer(), 0, (int)output.Length);
+        }
     }
 
     static string DetectLanGateway() {
@@ -270,13 +286,13 @@ class F50 : Form {
                     msg.Content = new StringContent(body ?? "", Encoding.UTF8, contentType.Split(';')[0].Trim());
                 }
                 using (var resp = await http.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false)) {
-                    byte[] raw = await resp.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
-                    if (raw.Length > MaxResponseBytes) {
-                        SendHttpResponse(core, id, 0, "", "响应体过大");
-                        return;
+                    if (resp.Content.Headers.ContentLength > MaxResponseBytes)
+                        throw new InvalidDataException("响应体过大");
+                    using (cts.Token.Register(() => resp.Dispose()))
+                    using (var input = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false)) {
+                        string respBody = await ReadLimited(input, cts.Token).ConfigureAwait(false);
+                        SendHttpResponse(core, id, (int)resp.StatusCode, respBody, "");
                     }
-                    string respBody = Encoding.UTF8.GetString(raw);
-                    SendHttpResponse(core, id, (int)resp.StatusCode, respBody, "");
                 }
             }
         } catch (TaskCanceledException) {
@@ -319,7 +335,7 @@ class F50 : Form {
         profile = Path.Combine(appDataDir, "WebView2");
 #endif
         windowCfg = Path.Combine(appDataDir, "window.cfg");
-        Text = "F50 Multilink  ·  3.1.0";
+        Text = "F50 Multilink  ·  3.1.1";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(640, 480);
@@ -410,6 +426,16 @@ class F50 : Form {
 #if CHECK
     async Task Verify(CoreWebView2 core) {
         try {
+            foreach (var host in new[] { "10.0.0.1", "172.31.255.254:8080", "192.168.1.1:80", "127.0.0.1" })
+                if (!IsAllowedTarget(new Uri("http://" + host + "/ubus"))) throw new Exception("LAN address rejected");
+            foreach (var host in new[] { "localhost", "test.lan", "test.local", "127.0.0.2", "127.1", "172.32.0.1", "u@10.0.0.1" })
+                if (IsAllowedTarget(new Uri("http://" + host + "/ubus"))) throw new Exception("Unexpected target accepted");
+            using (var input = new MemoryStream(new byte[MaxResponseBytes + 1])) {
+                try {
+                    await ReadLimited(input, CancellationToken.None);
+                    throw new Exception("Oversized response accepted");
+                } catch (InvalidDataException) { }
+            }
             await Task.Delay(700);
             string h1 = await core.ExecuteScriptAsync("document.querySelector('h1').textContent");
             string shareBtn = await core.ExecuteScriptAsync("document.querySelector('#share').textContent");

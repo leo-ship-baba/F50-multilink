@@ -52,12 +52,16 @@
     ['ChatGPT', 'chatgpt', 'https://chatgpt.com', '海外 AI 服务']
   ];
 
-  // Safe localStorage wrapper (never stores credentials unless user explicitly opts in)
+  // Only non-secret preferences are persisted.
   const store = {
     get(k, fb = '') { try { return localStorage.getItem('f50_' + k) ?? fb; } catch (_) { return fb; } },
     set(k, v) { try { localStorage.setItem('f50_' + k, String(v)); } catch (_) {} },
     del(k) { try { localStorage.removeItem('f50_' + k); } catch (_) {} }
   };
+
+  // Remove credentials saved by older clients before any login or autofill.
+  store.del('pwd');
+  store.del('remember');
 
   function savedFavorites() {
     try {
@@ -100,6 +104,7 @@
     dayIdx: -1,
     // Action lock
     busy: false,
+    connecting: false,
     // Timestamps & stability state
     ts: { sys: 0, cell: 0, pw: 0, traffic: 0, lock: 0 },
     epoch: 0,
@@ -555,6 +560,7 @@
       return;
     }
     if (!F50API.state.connected || !app.pw) { toast('请先连接 F50'); return; }
+    const epoch = app.epoch;
     const queue = filteredNodes();
     if (!queue.length) return;
     app.pinging = true;
@@ -565,7 +571,7 @@
 
     let idx = 0;
     const worker = async () => {
-      while (!app.pingAbort) {
+      while (epoch === app.epoch && !app.pingAbort) {
         const i = idx++;
         if (i >= queue.length) break;
         const n = queue[i];
@@ -573,8 +579,10 @@
         updateNodeBadge(n.id);
         try {
           const ms = await F50API.tcpingNode(n);
+          if (epoch !== app.epoch) return;
           app.latencies.set(n.id, { ms, kind: 'tcp', busy: false });
         } catch (_) {
+          if (epoch !== app.epoch) return;
           app.latencies.set(n.id, { ms: null, kind: 'tcp', busy: false });
         }
         app.pingDone++;
@@ -584,6 +592,7 @@
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+    if (epoch !== app.epoch) return;
     app.pinging = false;
     const okCount = queue.filter(n => app.latencies.get(n.id)?.ms != null).length;
     logOp('测速', `TCP 测速完成：${okCount} / ${app.pingDone} 个节点可达`);
@@ -593,14 +602,17 @@
   }
 
   async function runSingleUrlTest(nodeId) {
+    const epoch = app.epoch;
     if (!F50API.state.connected || !app.pw?.nodeMap.has(nodeId)) return;
     app.latencies.set(nodeId, { ms: null, kind: 'url', busy: true });
     updateNodeBadge(nodeId);
     try {
       const ms = await F50API.urltestNode(nodeId);
+      if (epoch !== app.epoch) return;
       app.latencies.set(nodeId, { ms, kind: 'url', busy: false });
       toast(ms != null ? `真实连通延迟 ${ms} ms` : '节点连通超时');
     } catch (e) {
+      if (epoch !== app.epoch) return;
       app.latencies.set(nodeId, { ms: null, kind: 'url', busy: false });
       toast('测速失败：' + e.message);
     }
@@ -887,14 +899,18 @@
   async function runSiteTests(indices) {
     if (app.siteTesting || !F50API.state.connected) return;
     if (app.pw?.enabled && app.pw.foreign) {toast('请先将当前订阅应用到 F50');return;}
+    const epoch = app.epoch;
     app.siteTesting = true;
     for (const i of indices) app.siteChecks[i] = 'busy';
     renderTests();
     for (const i of indices) {
       const [name, type, url] = TEST_SITES[i];
       try {
-        app.siteChecks[i] = await F50API.testSite(type, url);
+        const result = await F50API.testSite(type, url);
+        if (epoch !== app.epoch) return;
+        app.siteChecks[i] = result;
       } catch (_) {
+        if (epoch !== app.epoch) return;
         app.siteChecks[i] = null;
       }
       if (app.page === 'tests') renderTests();
@@ -1092,7 +1108,7 @@
   }
 
   // Tiered low-power data fetchers with in-flight deduplication
-  const inflight = {};
+  let inflight = {};
   const syncFailures = new Set();
   const syncNames = {sys:'设备',cell:'蜂窝网络',pw:'代理',rates:'网速',traffic:'流量',lock:'网络制式'};
   function showSyncFailures() {
@@ -1101,9 +1117,10 @@
     banner.firstElementChild.textContent = [...syncFailures].map(k => syncNames[k]).join('、') + '读取失败，显示的数据可能已过期';
   }
   async function runDedup(key, fn) {
-    if (inflight[key]) return inflight[key];
+    const requests = inflight;
+    if (requests[key]) return requests[key];
     const reqEpoch = app.epoch;
-    inflight[key] = fn().then(result => {
+    requests[key] = fn().then(result => {
       if (reqEpoch !== app.epoch) return null;
       const hadBackoff = app.failStreak >= 3;
       app.failStreak = 0;
@@ -1117,8 +1134,8 @@
       showSyncFailures();
       if (app.failStreak === 3 || app.failStreak === 5) startPoller();
       throw err;
-    }).finally(() => { delete inflight[key]; });
-    return inflight[key];
+    }).finally(() => { delete requests[key]; });
+    return requests[key];
   }
 
   async function pullRates() {
@@ -1218,7 +1235,10 @@
   async function pullPwLog() {
     if (!F50API.state.connected) return;
     try {
-      app.pwLog = await F50API.fetchPasswallLog();
+      const epoch = app.epoch;
+      const data = await F50API.fetchPasswallLog();
+      if (epoch !== app.epoch) return;
+      app.pwLog = data;
       if (app.page === 'logs' && app.logTab === 'pw') renderLogs();
     } catch (e) {
       toast('读取日志失败：' + e.message);
@@ -1289,10 +1309,12 @@
 
   // Login modal & initial connection (with multi-device quick switcher)
   function openLoginModal(errMsg = '') {
+    if (app.busy || app.connecting || F50API.isWriting()) {
+      toast('请等待当前操作完成后再切换设备');
+      return;
+    }
     const defHost = store.get('host', window.__f50DefaultHost || '192.168.77.1');
     const defUser = store.get('user', 'root');
-    const savedPw = store.get('remember', '') === '1' ? store.get('pwd', '') : '';
-    const remember = store.get('remember', '') === '1';
     const recents = getRecentDevices();
     const recentHtml = recents.length ? `<div class="recentBox"><small>最近连接过的设备（点击填入）</small><div class="recentHosts">${recents.map(r =>
       `<button type="button" data-fillhost="${esc(r.host)}" data-filluser="${esc(r.user)}">${esc(r.name)} · ${esc(r.host)}</button>`
@@ -1303,56 +1325,63 @@
       <form id="loginForm">
         <label>设备地址<input name="host" type="text" value="${esc(defHost)}" placeholder="例如 192.168.77.1 或 192.168.1.1" required autocomplete="off"></label>
         <label>用户名<input name="user" type="text" value="${esc(defUser)}" required autocomplete="username"></label>
-        <label>管理密码<input name="password" type="password" value="${esc(savedPw)}" placeholder="输入 OpenWrt 密码" required autocomplete="current-password"></label>
-        <label class="checkRow"><input name="remember" type="checkbox" ${remember ? 'checked' : ''}><span>仅保存在本机，下次自动连接</span></label>
+        <label>管理密码<input name="password" type="password" placeholder="输入 OpenWrt 密码" required autocomplete="off"></label>
         <button class="primary" type="submit" id="loginSubmit">连接设备</button>
       </form>
       ${recentHtml}
     `);
-    if (F50API.getHostBridge() === 'windows') $('#loginForm .checkRow').hidden = true;
+    const form = $('#loginForm');
+    const clearPassword = () => { form.elements.password.value = ''; };
+    form.elements.host.oninput = form.elements.user.oninput = clearPassword;
+    modal.addEventListener('close', clearPassword, { once: true });
     inside.querySelectorAll('[data-fillhost]').forEach(b => {
       b.onclick = () => {
         $('#loginForm input[name=host]').value = b.dataset.fillhost;
         $('#loginForm input[name=user]').value = b.dataset.filluser || 'root';
-        $('#loginForm input[name=password]').focus();
+        clearPassword();
+        form.elements.password.focus();
       };
     });
     $('#loginForm').onsubmit = async e => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const host = F50API.normalizeHost(fd.get('host'));
+      if (app.busy || app.connecting || F50API.isWriting()) return;
+      let host;
+      try { host = F50API.normalizeHost(fd.get('host')); }
+      catch (err) { toast(err.message); return; }
       const user = String(fd.get('user') || 'root').trim();
       const password = String(fd.get('password') || '');
-      const rem = fd.get('remember') === 'on';
+      clearPassword();
       const btn = $('#loginSubmit');
       btn.disabled = true;
       btn.textContent = '正在连接…';
       try {
-        await doConnect(host, user, password, rem);
+        app.connecting = true;
+        await doConnect(host, user, password);
         modal.close();
       } catch (err) {
+        app.connecting = false;
         btn.disabled = false;
         btn.textContent = '连接设备';
         toast(err.message || '连接失败');
         openLoginModal((err.message || '连接失败') + ' · 请确认已连上路由器 Wi-Fi 或 USB。');
+      } finally {
+        app.connecting = false;
       }
     };
   }
 
-  async function doConnect(host, user, password, remember) {
+  async function doConnect(host, user, password) {
+    stopPoller();
     app.epoch++;
+    inflight = {};
+    app.pinging = app.siteTesting = false;
+    app.pwLog = '';
     app.failStreak = 0;
     updateConnUI('warn', '连接中…');
     await F50API.connect(host, user, password);
     store.set('host', host);
     store.set('user', user);
-    if (remember) {
-      store.set('remember', '1');
-      store.set('pwd', password);
-    } else {
-      store.del('remember');
-      store.del('pwd');
-    }
     saveRecentDevice(host, user, F50API.state.deviceName);
     updateConnUI('ok', '已连设备');
     logOp('设备', '已连接到 ' + (F50API.state.deviceName || host) + ' (' + host + ')');
@@ -1376,8 +1405,9 @@
   // Mutation helper with optimistic feedback + verification
   async function mutatePasswall(label, fn, plan=null) {
     if (!F50API.state.connected) { openLoginModal(); return; }
-    if (app.busy) return;
+    if (app.busy || app.connecting) return;
     app.busy = true;
+    $('#connBtn').disabled = true;
     renderScope();
     renderProxyCard();
     if (app.page === 'rules') renderRules();
@@ -1394,6 +1424,7 @@
       logOp('代理', label + ' 失败：' + (e.message || e));
     } finally {
       app.busy = false;
+      $('#connBtn').disabled = false;
       renderScope();
       drawCurrentPage();
     }
@@ -1437,7 +1468,7 @@
       drawCurrentPage();
     },
     help() {
-      openModal('关于 F50 Multilink 3.1.0', `
+      openModal('关于 F50 Multilink 3.1.1', `
         <p>专为 <b>中兴 F50 / U30 Air（OpenWrt）与通用 OpenWrt + PassWall 2 路由器</b> 打造的多端极简遥控器，直接对接路由器 <code>ubus</code> 与 <b>PassWall 2</b>，不触碰电脑本机 Clash。</p>
         <p><b>多端适配与低功耗架构：</b></p>
         <p>• 原生直连局域网（自动绕过代理，支持 Wi-Fi 与 USB/以太网，无子进程开销）<br>• 多机型适配：支持手机/挖孔屏/折叠屏/平板/高分屏电脑，切后台立即休眠零耗电<br>• 稳定性保障：请求世代防串数据、掉线自动退避、热点防失联保护与安全随身空间</p>
@@ -1705,23 +1736,8 @@
   renderProxyCard();
   renderQuickTiles();
 
-  // Auto-connect if user opted in on this device, else prompt clean login
   window.__f50Start = async (detectedHost) => {
     if (detectedHost) window.__f50DefaultHost = detectedHost;
-    const host = store.get('host', window.__f50DefaultHost || '192.168.77.1');
-    const user = store.get('user', 'root');
-    const rem = store.get('remember', '') === '1';
-    const pwd = rem ? store.get('pwd', '') : '';
-    if (rem && pwd) {
-      try {
-        await doConnect(host, user, pwd, true);
-        return;
-      } catch (e) {
-        updateConnUI('err', '重连失败');
-        openLoginModal('自动连接失败：' + (e.message || e));
-        return;
-      }
-    }
     updateConnUI('', '未登录');
     // Only auto-open login modal in top-level window (avoid stealing focus in check/preview if needed)
     if (window === window.top && !window.__f50SkipAutoLogin) {

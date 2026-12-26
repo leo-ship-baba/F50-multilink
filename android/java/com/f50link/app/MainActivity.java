@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
 
     private static boolean isPrivateIp(String host) {
         if (host == null) return false;
-        if ("localhost".equalsIgnoreCase(host) || host.endsWith(".lan") || host.endsWith(".local")) return true;
+        if ("127.0.0.1".equals(host)) return true;
         String[] parts = host.split("\\.");
         if (parts.length != 4) return false;
         try {
@@ -386,7 +386,8 @@ public class MainActivity extends Activity {
             int c = Integer.parseInt(parts[2]);
             int d = Integer.parseInt(parts[3]);
             if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return false;
-            return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
+            if (!host.equals(a + "." + b + "." + c + "." + d)) return false;
+            return a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b < 32);
         } catch (NumberFormatException e) {
             return false;
         }
@@ -462,7 +463,12 @@ public class MainActivity extends Activity {
                     int timeout = Math.max(2000, Math.min(30000, req.optInt("timeout", 9000)));
 
                     URL url = new URL(urlStr);
-                    if (!"http".equalsIgnoreCase(url.getProtocol()) || !isPrivateIp(url.getHost())) {
+                    int port = url.getPort();
+                    String authority = url.getHost() + (port == -1 ? "" : ":" + port);
+                    if (!"http".equalsIgnoreCase(url.getProtocol()) || !isPrivateIp(url.getHost())
+                            || url.getUserInfo() != null || port == 0 || port > 65535
+                            || !authority.equals(url.getAuthority())
+                            || !(urlStr + "/").startsWith("http://" + authority + "/")) {
                         dispatchResolve(id, 0, "", "仅允许访问局域网设备地址");
                         return;
                     }

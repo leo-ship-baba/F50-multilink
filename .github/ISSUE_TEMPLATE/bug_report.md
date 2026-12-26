@@ -7,7 +7,7 @@ labels: bug
 
 ### 环境信息
 - **客户端平台**：Windows EXE / Android APK / 单文件 HTML
-- **客户端版本**：例如 `v3.1.0`
+- **客户端版本**：例如 `v3.1.1`
 - **客户端机型与屏幕**：例如 小米 15 / 折叠屏 / 平板 / Windows 11 (150% DPI)
 - **路由器 / CPE 型号与固件**：例如 ZTE F50 (OpenWrt 25.12.5) / GL-MT3000 (OpenWrt 24.10)
 - **是否安装 PassWall 2 / mu300**：是 / 否

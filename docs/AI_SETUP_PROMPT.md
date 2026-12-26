@@ -69,7 +69,7 @@
   - 读取我指定的本机 Clash YAML 配置，**仅提取**策略组名称、分组选项和域名/CIDR 匹配规则，**彻底剥离**所有 `proxies` 节点地址、端口、密码、UUID、机场域名与订阅链接。
   - 写入 `src/policies.local.js`（确认已被 `.gitignore` 忽略），运行：
     - `python -B build.py --local-policies`
-    - 按需运行 `python -B pack.py` / `python -B pack_apk.py` 生成个人专属本地成品。
+    - 先在仓库根目录执行 `npm ci --ignore-scripts`，按需运行 `python -B pack.py --local-policies` / `python -B pack_apk.py` 生成个人专属本地成品。
 
 #### 阶段 3：验证与收尾检查
 1. 验证客户端页面各面板（总览、节点、分流规则、设备状态）正常无报错。
@@ -88,7 +88,7 @@
 请协助我把开源项目 **F50-multilink** 适配到我的 OpenWrt / 5G CPE 设备，或排查当前连接异常。
 
 ### 现象描述
-- 客户端类型与版本：【Windows EXE / Android APK / HTML，v3.1.0】
+- 客户端类型与版本：【Windows EXE / Android APK / HTML，v3.1.1】
 - 设备型号与固件：【填写型号与 OpenWrt 版本】
 - 遇到的问题：【例如：登录后节点为空 / 信号温度不显示 / 热点按钮报错 / 电脑开 Clash 时连不上路由器】
 

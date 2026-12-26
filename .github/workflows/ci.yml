@@ -38,6 +38,25 @@ jobs:
           sh -n vault/router/f50-hotspot/cgi
           sh -n vault/router/f50-hotspot/guard
 
+  windows-regression:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Compile Windows client and embedded HTML
+        run: python -B pack.py
+      - name: Test layouts, login, device isolation and UCI transactions
+        run: npm test
+
   vault-go-tests:
     runs-on: ubuntu-latest
     steps:

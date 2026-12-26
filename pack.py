@@ -29,8 +29,8 @@ if check:
     for f in (dist / 'Windows').glob('*.dll'):
         shutil.copy2(f, out / f.name)
 
-qr = work / 'tools' / 'node_modules' / 'qrcode-generator' / 'dist' / 'qrcode.js'
-assert qr.exists(), f'Missing qrcode.js at {qr}. Run: npm ci --prefix work/tools'
+qr = root / 'node_modules' / 'qrcode-generator' / 'dist' / 'qrcode.js'
+assert qr.exists(), f'Missing qrcode.js at {qr}. Run: npm ci'
 
 csc = os.environ['WINDIR'] + r'\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 exe_path = out / 'F50 Multilink.exe'
