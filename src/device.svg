@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 280" aria-hidden="true">
+<defs>
+ <linearGradient id="shell" x2=".85" y2="1"><stop stop-color="#fcffff"/><stop offset=".32" stop-color="#f4fbff"/><stop offset=".74" stop-color="#dce8ef"/><stop offset="1" stop-color="#cbdde6"/></linearGradient>
+ <linearGradient id="lip" x2="1" y2=".2"><stop stop-color="#7399a6"/><stop offset=".08" stop-color="#a5c3ce"/><stop offset=".6" stop-color="#dbe9ed"/><stop offset=".89" stop-color="#94b5c3"/><stop offset=".96" stop-color="#688a9a"/><stop offset="1" stop-color="#567583"/></linearGradient>
+ <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#f1ffff"/><stop offset="1" stop-color="#87a5b5"/></linearGradient>
+ <linearGradient id="type" x2=".75" y2="1"><stop stop-color="#87b4c9"/><stop offset="1" stop-color="#54788d"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#1ee5c6" stop-opacity=".53"/><stop offset="1" stop-color="#12cebb" stop-opacity="0"/></radialGradient>
+ <radialGradient id="shadow"><stop stop-color="#031e2a" stop-opacity=".85"/><stop offset="1" stop-color="#032731" stop-opacity="0"/></radialGradient>
+ <pattern id="mesh" width="5" height="4" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2" r=".92" fill="#426073"/></pattern>
+ <pattern id="dots" width="19" height="19" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r=".9" fill="#99fdeb" opacity=".25"/></pattern>
+ <filter id="glow" x="-300%" y="-300%" width="700%" height="700%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<ellipse cx="254" cy="160" rx="246" ry="165" fill="url(#light)"/>
+<path d="M42 0H500V280H42Z" fill="url(#dots)"/>
+<g transform="translate(250 166) rotate(-13)" fill="none" stroke="#6bffec">
+ <ellipse rx="279" ry="129" opacity=".13"/><ellipse rx="232" ry="105" opacity=".25"/><ellipse rx="189" ry="84" opacity=".44"/>
+ <ellipse rx="150" ry="64" opacity=".65"/><ellipse rx="150" ry="64" opacity=".5" filter="url(#glow)" stroke-width="4"/>
+ <g fill="#acfff0" stroke="none"><circle cx="-189" cy="0" r="3"/><circle cx="201" cy="52" r="3"/><circle cx="-117" cy="91" r="2.3"/><circle cx="91" cy="-97" r="2.3"/></g>
+ <ellipse cy="8" rx="162" ry="66" fill="url(#shadow)" stroke="none"/>
+</g>
+<g transform="matrix(.89 -.27 .48 .69 92 111)">
+ <rect x="-9" y="25" width="260" height="132" rx="25" fill="#103642" opacity=".5" filter="url(#glow)"/>
+ <path fill="url(#lip)" stroke="#a2c4d1" d="M1 22Q3 0 25 0H235Q260 0 260 25V107Q260 117 255 124L240 143Q233 153 219 153H9Q-16 153 -16 128V46Q-16 40 -12 34Z"/>
+ <path d="M-8 118Q-9 142 16 142H225Q241 142 247 132L252 124" stroke="#507380" opacity=".55" fill="none"/>
+ <g transform="translate(0 133) skewX(-35)"><rect x="50" y="1" width="82" height="16" rx="3" fill="url(#mesh)"/><rect x="173" y="3" width="28" height="11" rx="5.5" fill="#b1c6d0" stroke="#d8ecef"/><rect x="174" y="4" width="26" height="9" rx="4.5" fill="#102932"/><path d="M179 8.4h16" stroke="#839cac" stroke-width="2"/></g>
+ <rect width="260" height="132" rx="25" fill="url(#shell)" stroke="url(#edge)" stroke-width="2"/>
+ <rect x="2" y="2" width="256" height="128" rx="23" fill="none" stroke="white" opacity=".8"/>
+ <path d="M221 5V127" stroke="#b6ccd7" opacity=".56"/>
+ <rect x="227" y="23" width="20" height="85" rx="10" fill="#abc2cb"/><rect x="228" y="24" width="18" height="83" rx="9" fill="#162d3c"/>
+ <g fill="#4effc8"><circle cx="237" cy="38" r="3" filter="url(#glow)"/><circle cx="237" cy="38" r="2.3"/><circle cx="237" cy="53" r="2.3"/></g>
+ <path d="M233 91v-2m3 2v-5m3 5v-8m3 8V80" stroke="#6cfbe5" stroke-width="1.6"/>
+ <text x="109" y="79" font-family="Arial,sans-serif" text-anchor="middle" font-size="42" letter-spacing="-3" font-weight="900" font-style="italic" fill="url(#type)">5G</text>
+ <text x="19" y="26" font-family="Arial,sans-serif" font-size="11" font-weight="bold" fill="#6d899c">ZTE</text>
+</g></svg>

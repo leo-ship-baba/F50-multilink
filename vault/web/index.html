@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#113545"><title>F50 Multilink · 随身空间</title>
+<link rel="stylesheet" href="/style.css"><script defer src="/player.js"></script><script defer src="/app.js"></script></head>
+<body>
+<header><div class="mark"><svg width="28" height="28" viewBox="0 0 28 28" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M5 20v-4m6 4V10m6 10V6m6 14v-7"/></svg></div><b>F50 Multilink</b><span>随身空间</span><button id="logout" hidden>退出</button></header>
+<form id="login" hidden class="panel"><h1>连接随身空间</h1><p>请输入此台 F50 的存储访问码。</p><input type="password" name="key" required placeholder="存储访问码" autocomplete="current-password"><button class="primary">进入空间</button><small>访问码在部署存储服务时生成，独立于路由器密码。</small></form>
+<main hidden>
+ <section id="disk"><div class="diskIcon"><svg viewBox="0 0 148 116" fill="none" stroke="currentColor"><ellipse cx="70" cy="81" rx="68" ry="24" opacity=".22"/><ellipse cx="70" cy="81" rx="56" ry="18" opacity=".32"/><g transform="translate(49 4) rotate(12 30 42)" stroke-width="2"><path d="M2 8Q2 2 8 2H41L62 24V78Q62 84 56 84H8Q2 84 2 78Z" fill="#104c59"/><path d="M11 12V28M19 12V28M27 12V28M35 12V28" stroke-width="4"/><path d="M11 66H51M11 56H39"/></g></svg></div>
+ <div id="kind"></div><h1 id="free">正在读取容量</h1><progress max="100" value="0"></progress><div id="used"></div></section>
+ <nav><button data-page="files">文件</button><button data-page="media">影视库</button><button data-page="jobs">离线下载</button><button data-page="backups">配置备份</button></nav>
+ <section id="files" class="panel">
+  <div class="row"><h2>我的文件</h2><button id="dav">无线 U 盘</button><button id="mkdir">新建</button><button class="primary" id="upload">上传</button><input id="picker" type="file" multiple hidden></div>
+  <div id="crumb"></div><div class="search"><input id="query" type="search" placeholder="搜索此目录"><select id="sort" aria-label="排序"><option value="Time">最近修改</option><option value="Name">文件名</option><option value="Size">文件大小</option></select></div>
+  <div id="transfer" hidden><span></span><button>取消上传</button><progress max="100"></progress></div>
+  <div id="items"></div>
+ </section>
+ <section id="media" class="panel" hidden><div class="row"><h2>影视库</h2><button id="videoDav">播放器连接</button><button data-page="media">刷新</button></div>
+ <p>原片直传，由本机解码。浏览器无法播放时，可用支持 WebDAV 的播放器打开。</p><div id="videos"></div></section>
+ <section id="jobs" class="panel" hidden><div class="row"><h2>离线下载</h2><button id="toFiles">打开下载目录</button></div>
+ <form id="newJob"><input name="url" type="url" placeholder="粘贴 HTTP / HTTPS 文件直链" required autocomplete="off"><input name="name" placeholder="另存为（可选，含扩展名）"><button class="primary">开始下载</button></form>
+ <p id="jobHint">下载会使用 F50 的上网流量。任务开始后可关闭本页。一次下载一个文件，设备断电或服务重启会中止。</p><div id="tasks"></div></section>
+ <section id="backups" class="panel" hidden><div class="row"><h2>配置备份</h2><button class="primary" id="backup">新建备份</button></div>
+ <p id="backupHint">加密保存 OpenWrt 系统配置。请把加密包另存到电脑，妥善保管独立密码。不会自动恢复或重启设备。</p><div id="history"></div></section>
+ <small id="foot">F50 Multilink · 本地存储</small>
+</main>
+<dialog id="player"><div class="row"><h2></h2><button data-close>关闭</button></div><video playsinline controls></video><div class="row"><button data-resume hidden></button><a id="downloadVideo" download>下载原片</a></div><p data-hint></p></dialog>
+<dialog id="action"><form id="ask"><h2></h2><p></p><input name="value" autocomplete="off"><div class="row"><button type="button" id="dismiss">取消</button><button class="primary" type="submit">确认</button></div></form></dialog>
+<div id="toast" role="status" hidden></div></body></html>

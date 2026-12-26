@@ -1,0 +1,29 @@
+# Local build outputs & release packages (delivered via GitHub Releases)
+dist-*/
+*.zip
+*.apk
+*.apk.idsig
+*.exe
+*.tar.gz
+
+# Private / personal configuration & device credentials (NEVER commit)
+src/policies.local.js
+*.local.js
+*.dpapi
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.pass
+known_hosts
+
+# Local toolchains, scratch workspaces & test artifacts
+work/
+.wv2-*/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.log

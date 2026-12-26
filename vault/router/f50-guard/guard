@@ -1,0 +1,112 @@
+#!/bin/sh
+# F50-multilink OpenWrt SD Card Safety Guard (Generic Template — No automatic repairs)
+# Configure per-device files in /etc/f50vault/:
+#   mount       (e.g. /mnt/f50sd)
+#   lan         (e.g. 192.168.77.1)
+#   card.sha256 (sha256 of "<mmc_cid>/<exfat_uuid>")
+#   dev         (optional, defaults to /dev/mmcblk1p1)
+set -eu
+umask 077
+base=/etc/f50vault
+sd="$(cat "$base/mount" 2>/dev/null || echo /mnt/f50sd)"
+lan="$(cat "$base/lan" 2>/dev/null || echo 192.168.77.1)"
+dev="$(cat "$base/dev" 2>/dev/null || echo /dev/mmcblk1p1)"
+part="${dev##*/}"
+disk="${part%p[0-9]*}"
+mark=/var/run/f50vault.mount
+
+die() {
+    logger -t f50vault "Blocked: $*" || :
+    echo "Blocked: $*" >&2
+    exit 1
+}
+
+identity() {
+    [ -b "$dev" ] && [ "$(cat "/sys/class/block/$disk/device/type" 2>/dev/null)" = SD ] || die 'SD missing'
+    [ "$(blkid -p -o value -s TYPE "$dev")" = exfat ] || die 'unexpected format'
+    cid=$(cat "/sys/class/block/$disk/device/cid")
+    uuid=$(blkid -p -o value -s UUID "$dev")
+    echo "$cid" | grep -Eq '^[0-9A-Fa-f]{32}$' || die 'missing card ID'
+    echo "$uuid" | grep -Eq '^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$' || die 'missing volume ID'
+    hash=$(printf '%s/%s' "$cid" "$uuid" | sha256sum)
+    [ "${hash%% *}" = "$(cat "$base/card.sha256")" ] || die 'card or volume changed'
+}
+
+mounted_id() {
+    awk -v m="$sd" -v dev="$(cat "/sys/class/block/$part/dev")" '
+        $3==dev || $5==m || index($5,m"/")==1 {n++; if ($3==dev && $5==m && $4=="/") id=$1}
+        END { if(n==0) print "free"; else if(n==1 && id) print id; else print "conflict" }
+    ' /proc/self/mountinfo
+}
+
+known_mount() {
+    id=$(mounted_id)
+    case "$id" in free|conflict|"") die 'unexpected mount';; esac
+    [ "$id" = "$(cat "$mark")" ] || die 'not mounted by F50-multilink'
+}
+
+check_clean() {
+    [ "$(mounted_id)" = free ] || die 'unmount before checking'
+    if [ -x "$base/fsck.exfat" ]; then
+        "$base/fsck.exfat" -n "$dev" || die 'exFAT check failed, manual inspection required'
+    elif command -v fsck.exfat >/dev/null 2>&1; then
+        fsck.exfat -n "$dev" || die 'exFAT check failed, manual inspection required'
+    else
+        die 'fsck.exfat missing'
+    fi
+    [ "$(hexdump -s 106 -n 2 -e '1/2 "%04x"' "$dev")" = 0000 ] || die 'unsafe shutdown or volume warning, manual inspection required'
+}
+
+[ "$(readlink -f "$sd")" = "$sd" ] || die 'mount path changed'
+exec 9>/var/run/f50vault.guard.lock
+flock -w 12 9 || die 'card busy'
+
+case "$1" in
+run)
+    [ "$2" = "$sd" ] && [ "$3" = "$lan" ] || die 'unexpected configuration'
+    identity
+    if [ "$(mounted_id)" = free ]; then
+        [ -d "$sd" ] && [ -z "$(ls -A "$sd")" ] || die 'mount point not empty'
+        check_clean
+        identity
+        [ "$(mounted_id)" = free ] || die 'mount changed during check'
+        mount -t exfat -o rw,nosuid,nodev,noexec,noatime,umask=077,errors=remount-ro "$dev" "$sd" || die 'mount failed'
+        mounted_id > "$mark"
+    fi
+    known_mount
+    identity
+    /usr/libexec/f50vault check "$sd" || die 'SD not writable'
+    [ -d "$sd/F50Link/files" ] || die 'F50Link directory missing'
+    exec 9>&-
+    exec /usr/libexec/f50vault serve "$sd" "$3"
+    ;;
+eject)
+    i=0
+    alive() {
+        for p in $(pidof f50vault); do
+            if [ "$(readlink "/proc/$p/exe")" = /usr/libexec/f50vault ]; then return 0; fi
+        done
+        return 1
+    }
+    while alive; do
+        [ "$i" -lt 8 ] || die 'service still busy'
+        sleep 1
+        i=$((i+1))
+    done
+    grep -q " $sd " /proc/mounts || { echo 'Storage already offline'; exit 0; }
+    identity
+    known_mount
+    sync
+    umount "$sd" || die 'unmount failed, do not disconnect'
+    rm -f "$mark"
+    [ "$(mounted_id)" = free ] || die 'still mounted'
+    [ "$(hexdump -s 106 -n 2 -e '1/2 "%04x"' "$dev")" = 0000 ] || die 'volume flags still set'
+    logger -t f50vault 'SD cleanly unmounted'
+    echo 'SD cleanly unmounted'
+    ;;
+verify)
+    identity
+    check_clean
+    ;;
+*) exit 2;;
+esac

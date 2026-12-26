@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build single-file HTML
+        run: python3 -B build.py
+
+      - name: Verify clean build & JS syntax
+        run: |
+          test -s dist-v3.1/F50-Multilink.html
+          node --check src/node-tools.js
+          node --check src/policies.js
+          node --check src/routing.js
+          node --check src/f50api.js
+          node --check src/app.js
+          node --check src/windows.js
+
+      - name: Check shell scripts syntax
+        run: |
+          sh -n vault/router/probe.sh
+          sh -n vault/router/install.sh
+          sh -n vault/router/f50-guard/guard
+          sh -n vault/router/f50-hotspot/cgi
+          sh -n vault/router/f50-hotspot/guard
+
+  vault-go-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: vault/go.mod
+
+      - name: Run go vet & go test
+        working-directory: vault
+        run: |
+          go vet ./...
+          go test -v ./...

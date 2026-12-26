@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f7f9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self' http:; frame-src 'self' data: blob:;">
+<title>F50 Multilink</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<aside>
+ <div class="brand"><span class="mark"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round"><path d="M6 22v-5M13 22V10M20 22V6M27 22V13"/></svg></span><span class="brandText">F50 <em>Multilink</em></span></div>
+ <nav></nav>
+ <div class="sidefoot"><button data-do="phone"><i data-icon="phone"></i>手机预览</button><div class="footnote">F50 Multilink · 3.1.0</div></div>
+</aside>
+<main>
+ <header>
+  <div class="line">
+   <h1>设备总览</h1>
+   <button id="connBtn" class="connPill" data-do="login" title="点击切换或登录设备"><span class="dot"></span><span id="connLabel">未连接</span><span class="hostTxt" id="connHost"></span></button>
+  </div>
+  <div class="line">
+   <button class="icon" data-do="theme" aria-label="切换深浅主题" title="切换深浅主题"><i data-icon="moon"></i></button>
+   <button class="icon" data-do="refresh" aria-label="立即刷新 (Ctrl+R)" title="立即刷新 (Ctrl+R)"><i data-icon="refresh"></i></button>
+   <button class="icon" data-do="help" aria-label="关于与说明" title="关于与说明"><i data-icon="help"></i></button>
+  </div>
+ </header>
+ <div id="syncNotice" role="status" hidden><span></span><button class="subtle" data-do="refresh">重新读取</button></div>
+
+ <div id="scopeBar" class="card" hidden></div>
+ <section id="home">
+  <div class="hero">
+   <div class="art"><!--DEVICE--></div>
+   <div class="intro">
+    <div id="heroOnline" class="online off"><b></b><span id="heroState">等待连接设备</span></div>
+    <h2 id="heroModel">OpenWrt CPE</h2>
+    <div class="carrier" id="heroCarrier"><i data-icon="bars"></i><span id="heroRat">--</span><span class="sep"></span><span id="heroBand">--</span><span class="sep"></span><span id="heroOp">--</span></div>
+   </div>
+   <div class="stats">
+    <button data-page="device"><small id="stat1Lbl">信号 RSRP</small><strong id="db">--</strong> <span id="stat1Unit">dBm</span></button>
+    <button data-page="device"><small id="stat2Lbl">芯片温度</small><strong id="temp">--</strong> <span id="stat2Unit">°C</span></button>
+    <button data-do="clients"><small>已连设备 <i data-icon="next"></i></small><strong id="clientNum">--</strong> 台</button>
+   </div>
+  </div>
+
+  <div class="grid">
+   <article class="speed">
+    <div class="spread">
+     <h3>实时网速</h3>
+     <div class="mode" style="width:auto;padding:3px" aria-label="轮询功耗模式">
+      <button data-poll="eco" aria-pressed="false" style="padding:4px 9px;font-size:12px">省电</button>
+      <button data-poll="realtime" aria-pressed="true" style="padding:4px 9px;font-size:12px">实时</button>
+      <button data-poll="paused" aria-pressed="false" style="padding:4px 9px;font-size:12px">暂停</button>
+     </div>
+    </div>
+    <div class="speeds">
+     <div><span class="down"><i data-icon="down"></i>下载</span><div class="speedVal"><b id="down">0.0</b><em id="downUnit">Mbps</em></div></div>
+     <div><span class="up"><i data-icon="up"></i>上传</span><div class="speedVal"><b id="up">0.0</b><em id="upUnit">Mbps</em></div></div>
+    </div>
+    <div class="chart">
+     <svg viewBox="0 0 500 105" preserveAspectRatio="none" role="img" aria-label="实时上下行网速曲线">
+      <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#04b8a2" stop-opacity=".28"/><stop offset="1" stop-color="#04b8a2" stop-opacity=".01"/></linearGradient></defs>
+      <path class="chart-grid" d="M0 4H500M0 37H500M0 70H500M0 103H500" fill="none"/>
+      <path id="area" fill="url(#fill)"/>
+      <path id="dline" fill="none" stroke="#00ab96" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+      <path id="uline" fill="none" stroke="#8374ea" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+     </svg>
+     <div class="spread"><span id="scaleMax">峰值 --</span><span id="pollHint">后台自动休眠</span><span id="now">待连</span></div>
+    </div>
+   </article>
+
+   <article class="proxy">
+    <div class="spread">
+     <div class="line" style="gap:8px"><h3>路由器代理</h3><span id="corePill" class="pill muted">未连接</span></div>
+     <button id="pwSwitch" class="switch" data-do="power" role="switch" aria-label="开关 PassWall 2" aria-checked="false"></button>
+    </div>
+    <p id="status">连接设备后可直接控制 PassWall 2</p>
+    <button class="picked" id="pickedBtn" data-page="nodes" aria-label="选择代理节点">
+     <span class="region gl">--</span>
+     <span class="nodetext"><b>未读取节点</b><small>请先连接设备</small></span>
+     <i data-icon="next"></i>
+    </button>
+    <div class="mode" role="group" aria-label="代理模式">
+     <button data-mode="rule" aria-pressed="false">智能分流</button>
+     <button data-mode="all" aria-pressed="false">全局代理</button>
+     <button data-mode="direct" aria-pressed="true">直连</button>
+    </div>
+    <div class="spread tools">
+     <button class="subtle" data-do="favorites">★ 收藏节点</button>
+     <button class="subtle" data-page="rules">分流规则 <i data-icon="next"></i></button>
+     <button class="subtle" data-page="tests">连通测试 <i data-icon="next"></i></button>
+    </div>
+   </article>
+  </div>
+
+  <button class="card vaultEntry" data-do="vault">
+   <span class="tile"><i data-icon="vault"></i></span>
+   <span><b>随身空间</b><small>无线 U 盘 · 影视库 · 离线下载 · 配置加密备份</small></span>
+   <i data-icon="next"></i>
+  </button>
+  <div id="quick"></div>
+
+  <button class="summary card" id="homeTrafficCard" data-page="traffic">
+   <div class="summaryName"><i data-icon="traffic"></i>本月流量</div>
+   <div class="sumBar"><div class="spread" id="homeUsage"><span>等待数据…</span><span></span></div><div class="track"><div id="homeTrack" style="width:0%"></div></div></div>
+   <div class="line more">详情 <i data-icon="next"></i></div>
+  </button>
+ </section>
+
+ <section id="nodes" hidden>
+  <article>
+   <div class="spread">
+    <div class="line" style="gap:8px"><h3>代理节点</h3><span id="nodeCount" class="pill muted">0 个</span></div>
+    <select id="sortBtn" aria-label="节点排序">
+     <option value="default">默认顺序</option><option value="asc">延迟从低到高</option>
+     <option value="desc">延迟从高到低</option><option value="region">按地区排列</option>
+    </select>
+   </div>
+   <label class="search"><i data-icon="search"></i><input id="nodeSearch" type="search" placeholder="搜索地区、协议或节点名称" aria-label="搜索节点" maxlength="60"></label>
+   <div class="filters" id="nodeFilters"></div>
+   <select id="regionSelect" aria-label="按地区筛选"></select>
+   <div class="spread nodeTests">
+    <div class="line" style="gap:8px;flex-wrap:wrap">
+     <button class="accent" id="pingAllBtn" data-do="ping">批量测延迟</button>
+     <button class="subtle" data-do="auto">选最快节点</button>
+    </div>
+    <button class="subtle" data-do="reloadPw">刷新列表</button>
+   </div>
+   <p class="hint" style="margin:0 0 12px">点击节点切换路由器出口；点击右侧延迟标签可对该节点做真实 URL 连通测速。</p>
+   <div class="nodegrid" id="nodeList"></div>
+   <button id="nodeMoreBtn" class="loadMoreBtn" data-do="moreNodes" hidden>显示更多节点</button>
+  </article>
+ </section>
+
+ <section id="rules" hidden></section>
+ <section id="subs" hidden></section>
+ <section id="tests" hidden></section>
+ <section id="traffic" hidden></section>
+ <section id="device" hidden></section>
+ <section id="logs" hidden></section>
+ <section id="more" hidden></section>
+</main>
+
+<dialog aria-labelledby="modalTitle">
+ <div class="spread"><h3 id="modalTitle"></h3><button data-do="close" aria-label="关闭" class="icon"><i data-icon="x"></i></button></div>
+ <div id="inside"></div>
+</dialog>
+<div class="toast" role="status" aria-live="polite"></div>
+
+<script>/*NODETOOLS*/</script>
+<script>/*POLICIES*/</script>
+<script>/*ROUTING*/</script>
+<script>/*F50API*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Only accept an authenticated admin session in a POST body. Never trust client USB flags.
+printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n'
+deny() { echo '{"ok":false,"error":"auth"}'; exit 0; }
+[ "$REQUEST_METHOD" = POST ] || deny
+case "$CONTENT_TYPE" in application/json*) ;; *) deny;; esac
+case "$CONTENT_LENGTH" in ''|*[!0-9]*) deny;; esac
+[ "$CONTENT_LENGTH" -le 256 ] || deny
+body=$(head -c "$CONTENT_LENGTH")
+sid=$(printf '%s' "$body" | jsonfilter -e '@.sid' 2>/dev/null)
+case "$sid" in *[!a-f0-9]*|00000000000000000000000000000000) deny;; esac
+[ "${#sid}" = 32 ] || deny
+allowed=$(ubus -t 2 call session access "{\"ubus_rpc_session\":\"$sid\",\"scope\":\"ubus\",\"object\":\"mu300dash\",\"function\":\"act\"}" | jsonfilter -e '@.access')
+[ "$allowed" = true ] || allowed=$(ubus -t 2 call session access "{\"ubus_rpc_session\":\"$sid\",\"scope\":\"ubus\",\"object\":\"uci\",\"function\":\"commit\"}" | jsonfilter -e '@.access')
+[ "$allowed" = true ] || deny
+op=$(printf '%s' "$body" | jsonfilter -e '@.op' 2>/dev/null)
+case "$op" in status|on|30|60|120|usb) exec /usr/libexec/f50-hotspot "$op" "$REMOTE_ADDR";; esac
+echo '{"ok":false,"error":"invalid"}'
