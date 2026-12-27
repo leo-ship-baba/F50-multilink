@@ -1,4 +1,4 @@
-// F50 Multilink v3.2.0 comprehensive offline regression suite.
+// F50 Multilink v3.2.1 comprehensive offline regression suite.
 // Covers: 26 device viewports, safe-area & IME, ZTE F50 / Generic OpenWrt / No-PassWall2 modes,
 // multi-subscription isolation & rollback, hotspot anti-lockout guard, and clean preview screenshots.
 'use strict';
@@ -468,6 +468,41 @@ async function runMultiModelAndIsolationSuite(browser) {
     assert.equal(await p.locator('#corePill').innerText(), '未安装', 'Missing PassWall 2 should degrade cleanly to 未安装');
     await p.click('nav [data-page=nodes]');
     await p.click('nav [data-page=rules]');
+    await p.evaluate(async () => {
+      const boards = {
+        '192.168.77.1': { model: 'ZTE MU300', board_name: 'sprd,ums9620-mu300', hostname: 'mu300' },
+        '192.168.77.2': { model: 'ZTE U30 Air', board_name: 'zte,u30-air', hostname: 'U30Air' },
+        '192.168.77.3': { model: 'ZTE V50', board_name: 'zte,mu3351', hostname: 'OpenWrt' },
+        '192.168.77.4': { model: 'GL-MT3000', board_name: 'glinet,gl-mt3000', hostname: 'OpenWrt' }
+      };
+      const orig = window.F50Android.request;
+      window.F50Android.request = (id, raw) => {
+        const req = JSON.parse(raw);
+        if (req.url.endsWith('/ubus')) {
+          const [, obj, fn] = JSON.parse(req.body).params;
+          if (obj === 'system' && fn === 'board') {
+            const host = new URL(req.url).hostname;
+            if (boards[host]) {
+              window.__f50NativeResolve(id, 200, JSON.stringify({ result: [0, boards[host]] }), '');
+              return;
+            }
+          }
+        }
+        return orig(id, raw);
+      };
+      for (const [host, expected] of [
+        ['192.168.77.1', '中兴 F50'],
+        ['192.168.77.2', '中兴 U30 Air'],
+        ['192.168.77.3', '中兴 V50'],
+        ['192.168.77.4', 'GL-MT3000']
+      ]) {
+        await F50API.connect(host, 'root', 'rootpass');
+        if (F50API.state.deviceName !== expected) {
+          throw Error(`Expected ${expected} for ${host}, got ${F50API.state.deviceName}`);
+        }
+      }
+    });
+    console.log('[Device Model Detection (mu300/F50 vs U30 Air vs V50)] PASS');
     assert.deepEqual(errors, []);
     await p.close();
     console.log('[Generic OpenWrt WITHOUT PassWall 2] PASS');
@@ -517,7 +552,7 @@ async function runMultiModelAndIsolationSuite(browser) {
   try {
     await runViewportSuite(browser);
     await runMultiModelAndIsolationSuite(browser);
-    console.log('ALL v3.2.0 REGRESSION SUITES PASSED');
+    console.log('ALL v3.2.1 REGRESSION SUITES PASSED');
   } finally {
     await browser.close();
   }

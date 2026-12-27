@@ -1472,7 +1472,7 @@
       drawCurrentPage();
     },
     help() {
-      openModal('关于 F50 Multilink 3.2.0', `
+      openModal('关于 F50 Multilink 3.2.1', `
         <p>专为 <b>中兴 F50 / U30 Air（OpenWrt）与通用 OpenWrt + PassWall 2 路由器</b> 打造的多端极简遥控器，直接对接路由器 <code>ubus</code> 与 <b>PassWall 2</b>，不触碰电脑本机 Clash。</p>
         <p><b>多端适配与低功耗架构：</b></p>
         <p>• 原生直连局域网（自动绕过代理，支持 Wi-Fi 与 USB/以太网，无子进程开销）<br>• 多机型适配：支持手机/挖孔屏/折叠屏/平板/高分屏电脑，切后台立即休眠零耗电<br>• 随身中心与稳定性：请求世代防串数据、掉线自动退避、热点低功耗守护、随身空间及 F50 随身中心扩展</p>

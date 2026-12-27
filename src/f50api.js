@@ -1,6 +1,6 @@
 'use strict';
 /**
- * F50-multilink 3.2.0 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
+ * F50-multilink 3.2.1 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
  * Supports:
  *  - ZTE F50 / MU300 / U30 Air / V50 (OpenWrt + mu300 plugins): full 5G telemetry, traffic, lock, hotspot guard, vault
  *  - Generic OpenWrt + PassWall 2 routers: automatic graceful degradation via standard ubus APIs
@@ -163,9 +163,9 @@ function createDeviceSession() {
   function friendlyDeviceName(board) {
     if (!board) return 'OpenWrt CPE';
     const raw = `${board.model || ''} ${board.board_name || ''} ${board.hostname || ''}`;
-    if (/u30/i.test(raw)) return '中兴 U30 Air';
-    if (/v50|mu3351/i.test(raw)) return '中兴 V50';
-    if (/f50|mu300|ums9620/i.test(raw)) return '中兴 F50';
+    if (/(?:^|[^a-z0-9])u30(?:[\s_-]*air)?(?:$|[^a-z0-9])/i.test(raw)) return '中兴 U30 Air';
+    if (/(?:^|[^a-z0-9])(?:v50|mu3351)(?:$|[^a-z0-9])/i.test(raw)) return '中兴 V50';
+    if (/(?:^|[^a-z0-9])(?:f50|mu300|ums9620)(?:$|[^a-z0-9])/i.test(raw)) return '中兴 F50';
     return board.model || board.hostname || 'OpenWrt 设备';
   }
 

@@ -6,7 +6,7 @@
 
 Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · 通用 OpenWrt + PassWall 2 · 可选 SD 卡随身空间
 
-[![Version](https://img.shields.io/badge/version-v3.2.0-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.0)
+[![Version](https://img.shields.io/badge/version-v3.2.1-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.1)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20OpenWrt-5b6cf9?style=flat-square)](#支持机型与客户端矩阵)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-ship-baba/F50-multilink/ci.yml?style=flat-square&label=CI)](https://github.com/leo-ship-baba/F50-multilink/actions)
@@ -19,7 +19,7 @@ Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · �
 
 ![F50 Multilink 多端界面预览](docs/screenshots/preview-multi-device.png)
 
-> **版本提醒**　`v3.2.0` 已发布（新增 F50 随身中心面板与可选路由端组件、热点低功耗 FIFO 唤醒守护，延续 v3.1.1 的多设备写入隔离与会话保护），建议直接从 [Releases](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.0) 下载最新版。
+> **版本提醒**　`v3.2.1` 已发布（修复中兴 F50 `mu300` 固件被误识别为 `U30 Air` 的显示问题，包含 `v3.2.0` 的 F50 随身中心与热点低功耗守护），建议直接从 [Releases](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.1) 下载最新版。
 
 ## 为什么做 F50 Multilink？
 
@@ -140,7 +140,7 @@ F50-multilink/
 │   ├── AI_SETUP_PROMPT.md      # AI 主导配置与新机型适配 Prompt
 │   └── screenshots/            # 脱敏示例数据预览图
 ├── build.py / pack.py / pack_apk.py / build_storage.py
-├── CHANGELOG.md                # v1.0 → v3.2.0 完整版本迭代记录
+├── CHANGELOG.md                # v1.0 → v3.2.1 完整版本迭代记录
 └── LICENSE                     # MIT License
 ```
 
