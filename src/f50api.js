@@ -1,6 +1,6 @@
 'use strict';
 /**
- * F50-multilink 3.1.1 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
+ * F50-multilink 3.2.0 — Multi-Model OpenWrt CPE / Router + PassWall 2 Client
  * Supports:
  *  - ZTE F50 / MU300 / U30 Air / V50 (OpenWrt + mu300 plugins): full 5G telemetry, traffic, lock, hotspot guard, vault
  *  - Generic OpenWrt + PassWall 2 routers: automatic graceful degradation via standard ubus APIs
@@ -606,6 +606,31 @@ function createDeviceSession() {
     return ubus('mu300dash', 'lock_set', { kind: 'mode', val, slot: state.slot });
   }
 
+  async function center(op, value = {}) {
+    if (!state.connected || retired || state.caps.mu300 === false) throw Error('请连接 F50');
+    if (op === 'messages') return ubus('mu300dash', 'sms_list', { page: String(value.page), slot: state.slot });
+    if (op === 'message') return ubus('mu300dash', 'sms_show', { id: String(value.id), slot: state.slot });
+    const write = !['summary', 'usage', 'scan', 'ad', 'remote', 'wifi'].includes(op);
+    if (writing) throw Error('正在应用设置，请稍后再试');
+    if (!state.sid) await ensureSession();
+    if (retired || writing) throw Error('会话已切换或正在应用设置');
+    if (write) writing = true;
+    try {
+      const res = await nativeRequest({
+        method: 'POST', url: baseUrl() + '/cgi-bin/f50-center',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sid: state.sid, op, value }), timeout: 15000
+      });
+      if (res.status !== 200 || !res.body.trim().startsWith('{')) throw Error('未检测到随身中心组件，请先部署路由端 f50-center 服务');
+      const data = JSON.parse(res.body);
+      if (data.ok !== true) throw Error(({
+        auth: '登录已过期，请重新登录', usb: '仅限当前 USB 管理连接', busy: '有其他配置正在更改',
+        offline: '该服务未启动或组件未就绪', invalid: '参数无效', unsafe: '当前固件缺少安全切换条件', failed: '操作未完成，请刷新状态'
+      })[data.error] || '路由端没有确认操作');
+      return data;
+    } finally { if (write) writing = false; }
+  }
+
   async function hotspot(op = 'status', retry = true) {
     if (!['status', 'on', '30', '60', '120', 'usb'].includes(op)) throw Error('无效的热点操作');
     if (!state.sid) await ensureSession();
@@ -842,6 +867,7 @@ function createDeviceSession() {
     login,
     retire() { retired = true; password = state.sid = ''; state.connected = false; },
     isWriting: () => writing,
+    center,
     fetchRates,
     fetchSysinfo,
     fetchCellStatus,

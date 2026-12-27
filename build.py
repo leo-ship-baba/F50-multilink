@@ -1,4 +1,4 @@
-"""Build single-file F50-Multilink.html for dist-v3.1 (zero secrets, multi-model OpenWrt + PassWall 2).
+"""Build single-file F50-Multilink.html for dist-v3.2 (zero secrets, multi-model OpenWrt + PassWall 2).
 Pass --local-policies only for personal local builds if you placed a gitignored src/policies.local.js.
 """
 from pathlib import Path
@@ -6,7 +6,7 @@ import shutil, sys
 
 root = Path(__file__).resolve().parent
 src = root / 'src'
-dist = root / 'dist-v3.1'
+dist = root / 'dist-v3.2'
 dist.mkdir(exist_ok=True)
 (dist / 'Windows').mkdir(exist_ok=True)
 
@@ -25,11 +25,17 @@ replacements = [
     ('/*POLICIES*/', policies_file),
     ('/*ROUTING*/', 'routing.js'),
     ('/*F50API*/', 'f50api.js'),
+    ('/*CENTER*/', 'center.js'),
     ('/*APP*/', 'app.js'),
 ]
 for key, name in replacements:
     assert html.count(key) == 1, f'Missing placeholder {key}'
-    html = html.replace(key, (src / name).read_text('utf-8'))
+    part = (src / name).read_text('utf-8')
+    if name == 'policies.local.js':
+        base = (src / 'policies.js').read_text('utf-8')
+        assert part.count('const Policies =') == 1
+        part = base + '\n' + part.replace('const Policies =', 'const personalPolicies =') + '\nObject.assign(Policies, personalPolicies);'
+    html = html.replace(key, part)
 
 out_html = dist / 'F50-Multilink.html'
 out_html.write_text(html, 'utf-8', newline='\n')

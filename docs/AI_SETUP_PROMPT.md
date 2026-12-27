@@ -88,7 +88,7 @@
 请协助我把开源项目 **F50-multilink** 适配到我的 OpenWrt / 5G CPE 设备，或排查当前连接异常。
 
 ### 现象描述
-- 客户端类型与版本：【Windows EXE / Android APK / HTML，v3.1.1】
+- 客户端类型与版本：【Windows EXE / Android APK / HTML，v3.2.0】
 - 设备型号与固件：【填写型号与 OpenWrt 版本】
 - 遇到的问题：【例如：登录后节点为空 / 信号温度不显示 / 热点按钮报错 / 电脑开 Clash 时连不上路由器】
 

@@ -194,7 +194,7 @@
         host: c.host && c.host !== '*' ? c.host : (c.ip || '未知设备'),
         ip: c.ip || '--',
         mac: mac || '--',
-        via: String(c.host || '').includes('usb') || c.ip === '192.168.77.200' ? 'USB' : 'LAN / Wi-Fi',
+        via: /usb/i.test(c.host || '') ? 'USB' : 'LAN / Wi-Fi',
         left: c.left
       });
     }
@@ -962,6 +962,7 @@
       </article>`;
   }
 
+  const center = createF50Center({api:F50API, app, modal, inside, openModal, esc, fmtBytes, icon, mergedClients, toast});
   // Device view (Real F50 OpenWrt + 5G hardware + simple controls)
   function renderDevice() {
     const info = app.sysinfo, cell = app.cell, lock = app.lock;
@@ -1022,6 +1023,7 @@
         </article>`;
 
     $('#device').innerHTML = `
+        ${isGeneric ? '' : center.panel()}
         <article>
           <h3>${icon('device')}设备状态</h3>
           ${pairs(devPairs)}
@@ -1167,6 +1169,7 @@
         app.page === 'device' ? F50API.hotspot().catch(() => null) : null]);
       if (reqEpoch !== app.epoch) return;
       app.sysinfo = { ...info, hotspotGuard: guard };
+      center.sample(info);
       app.ts.sys = Date.now();
       if (app.page === 'home') renderHeroAndHomeSummary();
       else if (app.page === 'device') renderDevice();
@@ -1390,6 +1393,7 @@
     app.hasRate = false;
     app.series = app.series.map(() => ({ down: 0, up: 0 }));
     app.scopeId = '';
+    center.clear();
     app.rawPw = app.pw = app.cell = app.sysinfo = app.lock = app.traffic = null;
     app.latencies.clear();
     app.siteChecks = {};
@@ -1448,7 +1452,7 @@
       const url='https://'+ip+':8787/';
       openModal('随身空间',`<p>连接 F50 网络后，使用浏览器打开随身空间。首次使用需先部署卡端服务，核对证书指纹。</p>
         <p style="user-select:all;color:var(--main)">${esc(url)}</p>
-        <p>请输入独立的存储访问码。这里不会发送路由器密码。</p><button class="primary" id="visitVault">在浏览器打开</button>`);
+        <p>请输入独立的存储访问码。可在文件页多选照片上传，或在离线下载页添加任务。此处不发送路由密码。</p><button class="primary" id="visitVault">在浏览器打开</button>`);
       $('#visitVault').onclick=()=>{
         if(window.F50Android?.openVault)window.F50Android.openVault(ip);
         else if(window.chrome?.webview)window.chrome.webview.postMessage('vault:'+ip);
@@ -1468,10 +1472,10 @@
       drawCurrentPage();
     },
     help() {
-      openModal('关于 F50 Multilink 3.1.1', `
+      openModal('关于 F50 Multilink 3.2.0', `
         <p>专为 <b>中兴 F50 / U30 Air（OpenWrt）与通用 OpenWrt + PassWall 2 路由器</b> 打造的多端极简遥控器，直接对接路由器 <code>ubus</code> 与 <b>PassWall 2</b>，不触碰电脑本机 Clash。</p>
         <p><b>多端适配与低功耗架构：</b></p>
-        <p>• 原生直连局域网（自动绕过代理，支持 Wi-Fi 与 USB/以太网，无子进程开销）<br>• 多机型适配：支持手机/挖孔屏/折叠屏/平板/高分屏电脑，切后台立即休眠零耗电<br>• 稳定性保障：请求世代防串数据、掉线自动退避、热点防失联保护与安全随身空间</p>
+        <p>• 原生直连局域网（自动绕过代理，支持 Wi-Fi 与 USB/以太网，无子进程开销）<br>• 多机型适配：支持手机/挖孔屏/折叠屏/平板/高分屏电脑，切后台立即休眠零耗电<br>• 随身中心与稳定性：请求世代防串数据、掉线自动退避、热点低功耗守护、随身空间及 F50 随身中心扩展</p>
         <button class="primary" data-do="close">知道了</button>
       `);
     },
@@ -1649,6 +1653,7 @@
     const btn = e.target.closest('button');
     if (!btn) return;
     const d = btn.dataset;
+    if (d.center) { center.show(d.center); return; }
     if (d.provider) {switchProvider(d.provider);return;}
     if (d.detail !== undefined) {
       const p=app.pw.policy, label=p.groups[d.detail].name;

@@ -1,0 +1,4 @@
+# Editable, non-secret defaults. The installer uses the existing LAN and discovers local ports.
+# These resolvers are used only when the system doesn't provide two IPv4 upstreams.
+223.5.5.5
+119.29.29.29

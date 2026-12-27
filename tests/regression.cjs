@@ -1,4 +1,4 @@
-// F50 Multilink v3.1.1 comprehensive offline regression suite.
+// F50 Multilink v3.2.0 comprehensive offline regression suite.
 // Covers: 26 device viewports, safe-area & IME, ZTE F50 / Generic OpenWrt / No-PassWall2 modes,
 // multi-subscription isolation & rollback, hotspot anti-lockout guard, and clean preview screenshots.
 'use strict';
@@ -9,7 +9,7 @@ const { pathToFileURL } = require('node:url');
 
 const { chromium } = require('playwright-core');
 const root = path.resolve(__dirname, '..');
-const htmlFile = path.resolve(root, 'dist-v3.1', 'F50-Multilink.html');
+const htmlFile = path.resolve(root, process.env.F50_DIST || 'dist-v3.2', 'F50-Multilink.html');
 assert.ok(fs.existsSync(htmlFile), 'Build first: python -B build.py');
 const fileUrl = pathToFileURL(htmlFile).href;
 const wantShots = process.argv.includes('--shots');
@@ -517,7 +517,7 @@ async function runMultiModelAndIsolationSuite(browser) {
   try {
     await runViewportSuite(browser);
     await runMultiModelAndIsolationSuite(browser);
-    console.log('ALL v3.1.1 REGRESSION SUITES PASSED');
+    console.log('ALL v3.2.0 REGRESSION SUITES PASSED');
   } finally {
     await browser.close();
   }

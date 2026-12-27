@@ -22,11 +22,12 @@ jobs:
 
       - name: Verify clean build & JS syntax
         run: |
-          test -s dist-v3.1/F50-Multilink.html
+          test -s dist-v3.2/F50-Multilink.html
           node --check src/node-tools.js
           node --check src/policies.js
           node --check src/routing.js
           node --check src/f50api.js
+          node --check src/center.js
           node --check src/app.js
           node --check src/windows.js
 
@@ -37,6 +38,9 @@ jobs:
           sh -n vault/router/f50-guard/guard
           sh -n vault/router/f50-hotspot/cgi
           sh -n vault/router/f50-hotspot/guard
+          sh -n vault/router/f50-center/center.cgi
+          sh -n vault/router/f50-center/station
+          sh -n vault/router/f50-center/install.sh
 
   windows-regression:
     runs-on: windows-latest

@@ -6,7 +6,7 @@
 
 Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · 通用 OpenWrt + PassWall 2 · 可选 SD 卡随身空间
 
-[![Version](https://img.shields.io/badge/version-v3.1.1-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.1.1)
+[![Version](https://img.shields.io/badge/version-v3.2.0-00a896?style=flat-square)](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.0)
 [![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android%20%7C%20OpenWrt-5b6cf9?style=flat-square)](#支持机型与客户端矩阵)
 [![CI](https://img.shields.io/github/actions/workflow/status/leo-ship-baba/F50-multilink/ci.yml?style=flat-square&label=CI)](https://github.com/leo-ship-baba/F50-multilink/actions)
@@ -19,7 +19,7 @@ Windows x64 桌面端（WebView2） · Android 原生客户端（~78 KB） · �
 
 ![F50 Multilink 多端界面预览](docs/screenshots/preview-multi-device.png)
 
-> **版本提醒**　`v3.1.1` 已发布（含多设备切换写入隔离、会话密码保护与 UCI 提交流程加固），建议直接从 [Releases](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.1.1) 下载最新版；早期 `v3.1.0` 安装包不含此修复。
+> **版本提醒**　`v3.2.0` 已发布（新增 F50 随身中心面板与可选路由端组件、热点低功耗 FIFO 唤醒守护，延续 v3.1.1 的多设备写入隔离与会话保护），建议直接从 [Releases](https://github.com/leo-ship-baba/F50-multilink/releases/tag/v3.2.0) 下载最新版。
 
 ## 为什么做 F50 Multilink？
 
@@ -32,7 +32,8 @@ OpenWrt 与 PassWall 2 功能强大，但手机端打开 LuCI 后台操作繁琐
 - **极致轻量与后台零功耗**：Android 安装包仅 **~78 KB**，支持省电 (5s) / 实时 (2s) / 暂停三档轮询，窗口最小化、切后台或锁屏即刻停发所有请求；300+ 节点分块渲染 + 4 并发限流测速，不拖垮小内存 CPE。
 - **多机型开箱即用**：完整支持 **中兴 F50 / U30 Air（OpenWrt mu300）** 的 5G 信号、锁频、温控与流量统计，同时通过 `system.board` 自动识别并优雅兼容**任意标准 OpenWrt 路由器**（无 `mu300` 或未装 PassWall 2 均平稳降级，无报错红条）。
 - **可选路由端增强组件**：
-  - **热点防锁死守护（`vault/router/f50-hotspot/`）**：定时暂停 30 / 60 / 120 分钟或「仅插 USB 期间暂停」，到期/拔线/重启自动恢复，彻底告别手滑关 Wi-Fi 失联。
+  - **F50 随身中心（`vault/router/f50-center/`）**：为 F50 提供短信收件箱、实时温度曲线、按设备流量统计（`nlbwmon`）、本机广告过滤（AdGuard Home）、按需异地组网（Tailscale）、USB 保护下实验性 Wi-Fi 接收与一键服务检查。
+  - **热点防锁死守护（`vault/router/f50-hotspot/`）**：定时暂停 30 / 60 / 120 分钟或「仅插 USB 期间暂停」，空闲采用 FIFO 休眠降耗，到期/拔线/重启自动恢复，彻底告别手滑关 Wi-Fi 失联。
   - **随身空间（`vault/`）**：将 CPE 的 SD 卡变成局域网 HTTPS 私有存储（网页传输、WebDAV 无线 U 盘、视频拖动播放、离线下载、PBKDF2+AES-GCM 加密配置备份）。
 
 ---
@@ -123,21 +124,23 @@ F50-multilink/
 ├── src/                        # 前端与 Windows 桌面宿主源码
 │   ├── index.html / style.css  # 响应式界面（安全区 / 深浅双色 / 宽屏 / 折叠屏）
 │   ├── app.js / f50api.js      # 状态机、防抖退避、多型号 OpenWrt ubus 适配层
+│   ├── center.js               # F50 随身中心（短信/温度/用量/广告过滤/组网/无线接入）
 │   ├── policies.js             # 开源通用 7 组 Clash 风格分流模板（零私有数据）
 │   ├── routing.js / node-tools.js # 订阅隔离编译器（FLxxxxxxxx）与地区/延迟工具
 │   └── Launcher.cs / windows.js   # Windows WebView2 Per-Monitor DPI v2 宿主
 ├── android/                    # Android 原生 WebView 工程（API 24-35，零第三方依赖）
 ├── vault/                      # 可选：Go 编写的 SD 卡随身空间服务 & 路由器守护脚本
 │   └── router/
-│       ├── f50-hotspot/        # 热点防锁死定时/USB 守护
+│       ├── f50-center/         # F50 随身中心路由端 CGI、无线接收与离线部署脚本
+│       ├── f50-hotspot/        # 热点防锁死定时/USB 守护（FIFO 低功耗休眠）
 │       └── f50-guard/          # SD 卡拔卡检测与安全卸载守护
-├── tests/regression.cjs        # 26 视口 + 多型号 OpenWrt + 隔离回滚离线回归套件
+├── tests/                      # regression.cjs（26 视口/隔离回滚）+ center.cjs（随身中心）
 ├── docs/
 │   ├── USER_GUIDE.md           # 面向新手的通俗使用说明
 │   ├── AI_SETUP_PROMPT.md      # AI 主导配置与新机型适配 Prompt
 │   └── screenshots/            # 脱敏示例数据预览图
 ├── build.py / pack.py / pack_apk.py / build_storage.py
-├── CHANGELOG.md                # v1.0 → v3.1.1 完整版本迭代记录
+├── CHANGELOG.md                # v1.0 → v3.2.0 完整版本迭代记录
 └── LICENSE                     # MIT License
 ```
 

@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# Seed a volatile filter cache before the vendor's unmodified procd service.
+START=16
+start() {
+    local target=/var/lib/adguardhome/data/filters
+    mkdir -p "$target" || return 1
+    cp /etc/adguardhome/f50-filter.txt "$target/1.txt" || return 1
+    chown -R adguardhome:adguardhome /var/lib/adguardhome
+}

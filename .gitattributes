@@ -3,6 +3,8 @@
 *.init text eol=lf
 guard text eol=lf
 cgi text eol=lf
+*.cgi text eol=lf
+station text eol=lf
 *.yml text eol=lf
 *.go text eol=lf
 *.py text eol=lf

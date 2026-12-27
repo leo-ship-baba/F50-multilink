@@ -53,6 +53,10 @@ restore() {
 save() { echo "$*" > next && mv -f next plan; }
 recover() { save "restore 0 0" && restore; }
 tick() {
+    if [ -e /tmp/f50-station/active ]; then
+        /usr/libexec/f50-station tick || recover
+        return
+    fi
     [ -f plan ] || return
     read -r phase end epoch < plan
     case "$phase" in
@@ -68,7 +72,9 @@ tick() {
 error() { printf '{"ok":false,"error":"%s"}\n' "$1"; exit 0; }
 ready() {
     [ -x /etc/rc.d/S98f50-hotspot ] && read -r pid < watcher &&
-    kill -0 "$pid" 2>/dev/null && [ -f heartbeat ] && read -r beat < heartbeat &&
+    kill -0 "$pid" 2>/dev/null || return 1
+    [ -p wake ] && [ -e sleeping ] && return 0
+    [ -f heartbeat ] && read -r beat < heartbeat &&
     [ "$(( $(now) - beat ))" -lt 10 ]
 }
 exec 9>lock
@@ -76,17 +82,36 @@ if [ "$1" = watch ]; then
     flock 9 || exit 1
     echo $$ > watcher
     # A restart of this service is also a safe reset, including after a crash.
-    recover
+    rm -f sleeping wake
+    if command -v mkfifo >/dev/null && mkfifo wake; then exec 7<>wake; fi
+    [ -e /tmp/f50-station/active ] || recover
     while :; do
         echo "$(now)" > heartbeat
-        flock -u 9 || exit 1
-        sleep 3
-        flock 9 || exit 1
+        if [ -p wake ] && [ ! -f plan ] && [ ! -e /tmp/f50-station/active ]; then
+            : > sleeping
+            flock -u 9 || exit 1
+            read -t 300 -r event <&7 || :
+            flock 9 || exit 1
+            rm -f sleeping
+        else
+            flock -u 9 || exit 1
+            sleep 3
+            flock 9 || exit 1
+        fi
         tick
     done
 fi
 flock -w 4 9 || error busy
+wake_guard() {
+    if [ -p wake ] && [ -e sleeping ]; then
+        exec 6<>wake || return 1
+        echo go >&6 || return 1
+        exec 6>&-
+    fi
+}
 if [ "$1" = on ]; then
+    if [ -e /tmp/f50-station/active ]; then /usr/libexec/f50-station restore || error failed; fi
+    wake_guard || error offline
     recover
     echo '{"ok":true}'
     exit 0
@@ -114,11 +139,13 @@ case "$1" in
     30|60|120) end=$(( $(now) + $1 * 60 )); epoch=0;;
     *) error invalid;;
 esac
+[ ! -f /tmp/f50-station/active ] || error busy
 radio_on || error busy
 [ ! -f plan ] || error busy
 [ "$(uci -q get "wireless.$AP_SEC.device")" = "$RADIO" ] || error offline
 [ "$(uci -q get "wireless.$AP_SEC.disabled")" != 1 ] && [ "$(uci -q get "wireless.$RADIO.disabled")" != 1 ] || error offline
 save "paused $end $epoch" || error offline
+wake_guard || { rm -f plan; error offline; }
 if [ "$1" = usb ] && ! usb_peer "$2"; then rm -f plan; error usb; fi
 if ! ubus -t 3 call network.wireless down "{\"device\":\"$RADIO\"}" >/dev/null; then
     recover

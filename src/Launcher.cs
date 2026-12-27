@@ -335,7 +335,7 @@ class F50 : Form {
         profile = Path.Combine(appDataDir, "WebView2");
 #endif
         windowCfg = Path.Combine(appDataDir, "window.cfg");
-        Text = "F50 Multilink  ·  3.1.1";
+        Text = "F50 Multilink  ·  3.2.0";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleMode = AutoScaleMode.Dpi;
         MinimumSize = new Size(640, 480);

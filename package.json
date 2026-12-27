@@ -5,7 +5,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node tests/regression.cjs"
+    "test": "node tests/regression.cjs && node tests/center.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1",

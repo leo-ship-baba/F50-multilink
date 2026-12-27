@@ -1,4 +1,4 @@
-"""Compile, package, align, sign, and verify Android APK (dist-v3.1/F50-Multilink.apk).
+"""Compile, package, align, sign, and verify Android APK (dist-v3.2/F50-Multilink.apk).
 Signing credentials are read from environment variables (F50_KEYSTORE, F50_KEY_ALIAS, F50_KS_PASS, F50_KEY_PASS).
 If unset, a local throwaway signing key is created in work/local-debug.jks (gitignored).
 """
@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess, os, shutil, zipfile, struct, zlib, secrets
 
 root = Path(__file__).resolve().parent
-dist = root / 'dist-v3.1'
+dist = root / 'dist-v3.2'
 android_dir = root / 'android'
 tools = root / 'work' / 'android-tools'
 jdk = Path(os.environ.get('JAVA_HOME') or (tools / 'jdk'))

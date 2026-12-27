@@ -1,0 +1,91 @@
+#!/bin/sh
+# One boot only. netifd + wpad handle DHCP, association and the firewall zone.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+d=/tmp/f50-station
+next=/etc/f50-center/next
+[ -f /etc/f50-hotspot.conf ] && . /etc/f50-hotspot.conf
+[ -n "$RADIO" ] && [ -n "$AP_SEC" ] && [ -n "$USB_IF" ] || exit 1
+check() {
+  command -v wpa_supplicant >/dev/null && command -v iw >/dev/null &&
+  [ -x /etc/rc.d/S98f50-hotspot ] && [ ! -e /etc/mu300/wifi-client.conf ] &&
+  [ ! -e /etc/mu300/wifi-scan-mode ] && [ ! -e "$d/active" ] &&
+  [ ! -f /tmp/f50-hotspot/plan ] &&
+  [ "$(uci -q get "wireless.$AP_SEC.mode")" = ap ] &&
+  [ "$(uci -q get "wireless.$AP_SEC.device")" = "$RADIO" ] &&
+  [ "$(uci -q show wireless | grep -c '=wifi-iface$')" = 1 ] &&
+  [ -z "$(uci -q get network.f50uplink)" ] && [ -z "$(uci -q get wireless.f50uplink)" ] &&
+  [ -z "$(uci changes network; uci changes wireless; uci changes firewall)" ] &&
+  [ -n "$(wan)" ]
+}
+wan() {
+  for z in $(uci -q show firewall | sed -n 's/^firewall\.\([^=]*\)=zone$/\1/p'); do
+    [ "$(uci -q get "firewall.$z.name")" = wan ] || continue
+    [ "$(uci -q get "firewall.$z.input")" != ACCEPT ] || continue
+    [ "$(uci -q get "firewall.$z.masq")" = 1 ] || continue
+    echo "$z"; return
+  done
+}
+restore() {
+  [ -f "$d/active" ] || return 0
+  z=$(cat "$d/zone")
+  uci -q revert wireless.f50uplink
+  uci -q revert "wireless.$AP_SEC.disabled"
+  uci -q revert network.f50uplink
+  uci -q revert "firewall.$z.network"
+  # A concurrent third-party commit must not leave a saved station or key.
+  if uci -q get wireless.f50uplink >/dev/null || uci -q get network.f50uplink >/dev/null; then
+    uci -q delete wireless.f50uplink
+    uci -q delete network.f50uplink
+    uci -q delete "wireless.$AP_SEC.disabled"
+    uci -q del_list "firewall.$z.network=f50uplink"
+    for file in wireless network firewall; do uci commit "$file" || return 1; done
+  fi
+  rm -f "$d/active" "$d/ssid"
+  ubus -t 6 call network reload >/dev/null
+  /etc/init.d/firewall reload >/dev/null 2>&1
+  ubus -t 4 call network.wireless up "{\"device\":\"$RADIO\"}" >/dev/null
+}
+case "$1" in
+ check) check;;
+ boot)
+  [ -s "$next" ] || exit 0
+  mkdir -p "$d" || exit 1
+  mv "$next" "$d/input" || { rm -f "$next"; exit 1; }
+  { IFS= read -r ssid; IFS= read -r key; } < "$d/input"
+  rm -f "$d/input"
+  check || exit 1
+  z=$(wan); [ -n "$z" ] || exit 1
+  printf '%s\n' "$z" > "$d/zone"
+  printf '%s\n' "$ssid" > "$d/ssid"
+  cat /proc/uptime |cut -d. -f1 > "$d/active"
+  # No UCI commit. The key is passed through stdin, never in argv.
+  quote() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+  uci -q batch <<EOF || { restore; exit 1; }
+set network.f50uplink=interface
+set network.f50uplink.proto='dhcp'
+set network.f50uplink.metric='5'
+set network.f50uplink.ipv6='0'
+add_list firewall.$z.network='f50uplink'
+set wireless.$AP_SEC.disabled='1'
+set wireless.f50uplink=wifi-iface
+set wireless.f50uplink.device='$RADIO'
+set wireless.f50uplink.network='f50uplink'
+set wireless.f50uplink.mode='sta'
+set wireless.f50uplink.ssid='$(quote "$ssid")'
+set wireless.f50uplink.encryption='psk2'
+set wireless.f50uplink.key='$(quote "$key")'
+EOF
+  ;;
+ tick)
+  [ -f "$d/active" ] || exit 1
+  t=$(cut -d. -f1 /proc/uptime)
+  if [ "$(cat "/sys/class/net/$USB_IF/carrier" 2>/dev/null)" = 1 ] &&
+     [ "$(ubus -t 2 call network.interface.f50uplink status | jsonfilter -e '@.up')" = true ]; then
+    touch "$d/connected"; exit 0
+  fi
+  if [ ! -e "$d/connected" ] && [ "$((t - $(cat "$d/active")))" -lt 90 ]; then exit 0; fi
+  restore; exit 1;;
+ restore) restore;;
+ *) exit 1;;
+esac

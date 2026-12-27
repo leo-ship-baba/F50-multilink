@@ -1,0 +1,39 @@
+http:
+  address: 127.0.0.1:__HTTP__
+  pprof:
+    enabled: false
+users: []
+language: zh-cn
+dns:
+  bind_hosts:
+    - 127.0.0.1
+  port: __DNS__
+  upstream_dns:
+    - __UPSTREAM1__
+    - __UPSTREAM2__
+  fallback_dns: []
+  cache_size: 2097152
+  max_goroutines: 64
+  use_private_ptr_resolvers: false
+  ratelimit: 0
+filtering:
+  protection_enabled: true
+  filtering_enabled: true
+  blocking_mode: nxdomain
+  filters_update_interval: 0
+  parental_enabled: false
+  safebrowsing_enabled: false
+statistics:
+  enabled: true
+  interval: 24h
+querylog:
+  enabled: false
+  file_enabled: false
+filters:
+  - enabled: true
+    url: /etc/adguardhome/f50-filter.txt
+    name: AdGuard DNS filter (offline)
+    id: 1
+whitelist_filters: []
+user_rules: []
+schema_version: 35
